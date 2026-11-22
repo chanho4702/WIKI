@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "./testUtils";
 import { __resetForTest } from "../features/wiki/store/wikiStore";
@@ -41,27 +41,31 @@ describe("W6 편집 크롬 — 상단 고정 업데이트/닫기 바", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "팀 규칙 v2" })).toBeInTheDocument();
   });
 
-  it("닫기는 dirty 상태면 confirm을 묻고, 거부하면 편집에 머문다", async () => {
+  it("닫기는 dirty 상태면 확인을 묻고, 거부하면 편집에 머문다", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderApp("/spaces/sp1/pages/pg1/edit");
     await waitFor(() => expect(editorRegistry.current).toBeTruthy());
     const titleField = screen.getByPlaceholderText("제목 없음");
     await user.type(titleField, " 추가");
     await user.click(screen.getByRole("button", { name: "닫기" }));
-    expect(confirmSpy).toHaveBeenCalledWith("저장하지 않은 변경이 있습니다. 나가시겠습니까?");
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 변경이 있습니다" });
+    await user.click(within(dialog).getByRole("button", { name: "계속 편집" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByTestId("location")).toHaveTextContent("/edit");
-    confirmSpy.mockRestore();
+    expect((screen.getByPlaceholderText("제목 없음") as HTMLInputElement).value).toMatch(/ 추가$/);
   });
 
-  it("닫기는 confirm에 동의하면 보기로 이동한다", async () => {
+  it("닫기는 확인에 동의하면 보기로 이동한다", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, "confirm");
     renderApp("/spaces/sp1/pages/pg1/edit");
     await waitFor(() => expect(editorRegistry.current).toBeTruthy());
     const titleField = screen.getByPlaceholderText("제목 없음");
     await user.type(titleField, " 추가");
     await user.click(screen.getByRole("button", { name: "닫기" }));
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 변경이 있습니다" });
+    await user.click(within(dialog).getByRole("button", { name: "나가기" }));
+    expect(confirmSpy).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.getByTestId("location")).toHaveTextContent(/\/spaces\/sp1\/pages\/pg1$/);
     });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider, useNavigate, type NavigateFunction } from "react-router";
 import { ToastProvider } from "@chanho/react";
@@ -186,7 +186,7 @@ describe("공동 편집 복구 경로 — 페이지 전환 경합", () => {
       error: "공동 초안이 다른 경로의 저장으로 새로 시작되었습니다",
       restart,
     }));
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirm = vi.spyOn(window, "confirm");
 
     const view = renderAt("/spaces/sp1/pages/pg1/edit");
     // 서버본이 도착해 비교가 열린 뒤의 버튼을 누른다(그 전 버튼은 비교가 열리며 교체된다).
@@ -196,6 +196,10 @@ describe("공동 편집 복구 경로 — 페이지 전환 경합", () => {
     let release!: () => void;
     storeControl.hold = { id: "pg1", release: new Promise<void>((resolve) => { release = resolve; }) };
     await user.click(restartButton);
+    // 확인은 DS 대화상자다(WIKI-1 B2) — 동의해야 최신본 조회가 시작된다
+    const dialog = await screen.findByRole("dialog", { name: "공동 편집을 다시 시작할까요?" });
+    await user.click(within(dialog).getByRole("button", { name: "다시 시작" }));
+    expect(confirm).not.toHaveBeenCalled();
     // restart가 실제로 A의 최신본 응답을 기다리는 중이어야 경합을 재현한 것이다.
     await waitFor(() => expect(storeControl.heldCalls).toBe(1));
     // 데이터 라우터의 navigate는 비동기다(W-17) — 이동이 끝날 때까지 act 안에서 기다린다.

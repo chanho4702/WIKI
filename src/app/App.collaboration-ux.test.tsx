@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as Y from "yjs";
 import { renderApp } from "./testUtils";
@@ -83,6 +83,7 @@ describe("공동 편집 연결 복구 UX", () => {
     };
     collaborationMock.useCollaborationSession.mockReturnValue(staleState);
     const confirm = vi.spyOn(window, "confirm");
+    const restartDialog = () => screen.findByRole("dialog", { name: "공동 편집을 다시 시작할까요?" });
 
     const view = renderApp("/spaces/sp1/pages/pg1/edit");
     await waitFor(() => expect(editorRegistry.current).toBeTruthy());
@@ -101,8 +102,9 @@ describe("공동 편집 연결 복구 UX", () => {
     expect(screen.getByRole("button", { name: "업데이트" })).toBeDisabled();
 
     const restartButton = screen.getByRole("button", { name: /^서버 v\d+ 기준으로 공동 편집 다시 시작$/ });
-    confirm.mockReturnValueOnce(false);
     await user.click(restartButton);
+    await user.click(within(await restartDialog()).getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(restart).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "이 탭의 편집 내용" })).toBeInTheDocument();
 
@@ -113,12 +115,14 @@ describe("공동 편집 연결 복구 UX", () => {
       binding: null,
       generation: null,
     });
-    confirm.mockReturnValueOnce(true);
     await user.click(restartButton);
+    const dialog = await restartDialog();
+    expect(within(dialog).getByText(
+      "이 탭의 편집 내용은 새 공동 문서에 합쳐지지 않습니다. 옮길 내용을 복사해 두었다면 서버 최신본 기준으로 공동 편집을 다시 시작하세요.",
+    )).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "다시 시작" }));
     await waitFor(() => expect(restart).toHaveBeenCalledTimes(1));
-    expect(confirm).toHaveBeenLastCalledWith(
-      "이 탭의 편집 내용은 새 공동 문서에 합쳐지지 않습니다. 옮길 내용을 복사해 두었다면 서버 최신본 기준으로 공동 편집을 다시 시작하시겠습니까?",
-    );
+    expect(confirm).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("heading", {
       name: "공동 초안이 다른 경로의 저장으로 새로 시작되었습니다",
     })).not.toBeInTheDocument());
@@ -162,13 +166,16 @@ describe("공동 편집 연결 복구 UX", () => {
       retry: vi.fn(),
       restart: vi.fn(),
     });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const confirm = vi.spyOn(window, "confirm");
 
     const view = renderApp("/spaces/sp1/pages/pg1/edit");
     await screen.findByRole("heading", { name: "이 탭의 편집 내용" });
     await user.click(screen.getByRole("button", { name: "닫기" }));
 
-    expect(confirm).toHaveBeenCalledWith("저장하지 않은 변경이 있습니다. 나가시겠습니까?");
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 변경이 있습니다" });
+    await user.click(within(dialog).getByRole("button", { name: "계속 편집" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(confirm).not.toHaveBeenCalled();
     expect(screen.getByText("오프라인에서 쓴 문단")).toBeInTheDocument();
     confirm.mockRestore();
     view.unmount();

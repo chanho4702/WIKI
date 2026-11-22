@@ -1,7 +1,6 @@
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import type { EditorView } from "@tiptap/pm/view";
 
 /**
  * GitHub-style Alerts(Task 14) 라이브 프리뷰 — 뷰의 remarkAlerts.ts와 같은 마커 규약이지만,
@@ -9,7 +8,8 @@ import type { EditorView } from "@tiptap/pm/view";
  *
  * 컨플루언스식 표시(2026-08-23): 원본 마커(`[!NOTE]`)는 CSS로 숨기고 그 자리에 타입 아이콘
  * 위젯을 그린다 — 보기 화면(MarkdownView의 ALERT_ICONS)과 같은 lucide 아이콘 세트다.
- * 커서가 패널 안에 있을 때는 우상단에 5종 전환 스위처를 띄워 마커 텍스트를 치환한다.
+ * 커서가 패널 안에 있을 때의 종류 전환·해제는 패널 위 플로팅 툴바(components/PanelToolbar.tsx, WIKI-1 A5)가
+ * 마커 텍스트를 치환한다 — 예전엔 여기서 패널 우상단에 스위처 위젯을 그렸다.
  * 마커는 문서에 그대로 남으므로 저장 문법·왕복은 불변이고, 패널 맨 앞에서 백스페이스로
  * 숨은 마커를 지우면 일반 인용구로 돌아간다(자연스러운 해제 경로).
  *
@@ -82,36 +82,6 @@ function iconWidget(type: (typeof ALERT_TYPES)[number]): HTMLElement {
   return span;
 }
 
-/** 패널 우상단 타입 스위처 — 클릭이 마커 텍스트(`[!NOTE]`)를 치환한다. */
-function switcherWidget(
-  view: EditorView,
-  current: string,
-  markerFrom: number,
-  markerLen: number,
-): HTMLElement {
-  const wrap = document.createElement("div");
-  wrap.className = "md-alert-switcher";
-  wrap.contentEditable = "false";
-  wrap.setAttribute("role", "toolbar");
-  wrap.setAttribute("aria-label", "패널 종류");
-  for (const entry of ALERT_TYPES) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "md-alert-switch";
-    btn.setAttribute("aria-label", `${entry.label} 패널로 전환`);
-    btn.setAttribute("aria-pressed", entry.type === current ? "true" : "false");
-    btn.appendChild(svgIcon(entry.svg));
-    // mousedown에서 처리 + preventDefault — 에디터 선택이 blur로 풀리지 않게(팝오버 규약)
-    btn.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      if (entry.type === current) return;
-      view.dispatch(view.state.tr.insertText(`[!${entry.marker}]`, markerFrom, markerFrom + markerLen));
-    });
-    wrap.appendChild(btn);
-  }
-  return wrap;
-}
-
 export const AlertDecoration = Extension.create({
   name: "alertDecoration",
 
@@ -150,19 +120,6 @@ export const AlertDecoration = Extension.create({
                   key: `alert-icon-${type.type}`,
                 }),
               );
-
-              // 커서가 패널 안일 때만 타입 스위처 노출 — 위치 인자는 렌더 시점 값이고,
-              // 문서가 바뀌면 decorations가 재계산되므로 클릭 시점에도 항상 최신이다
-              const { from } = state.selection;
-              if (from > pos && from < pos + node.nodeSize) {
-                decos.push(
-                  Decoration.widget(
-                    markerFrom,
-                    (view) => switcherWidget(view, type.type, markerFrom, markerLen),
-                    { side: -2, key: `alert-switcher-${type.type}-${markerFrom}` },
-                  ),
-                );
-              }
             });
             return DecorationSet.create(state.doc, decos);
           },

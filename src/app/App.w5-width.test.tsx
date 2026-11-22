@@ -44,7 +44,9 @@ describe("Task 18 페이지 너비 토글", () => {
     expect(editRoot).toHaveClass("page-edit--full");
     const editToggle = screen.getByRole("button", { name: "전체 너비" });
     expect(editToggle).toHaveAttribute("aria-pressed", "true");
-    expect(editToggle).toHaveTextContent("기본 너비");
+    // 편집 크롬의 토글도 아이콘 버튼이다(WIKI-1 B3) — 다음 동작은 툴팁이 알린다
+    await user.hover(editToggle);
+    expect(await screen.findByRole("tooltip", { name: "기본 너비로" })).toBeInTheDocument();
 
     unmount();
 

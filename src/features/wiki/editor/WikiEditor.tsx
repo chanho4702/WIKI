@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -23,7 +24,9 @@ import { WikiLinkSuggestion } from "./extensions/wikiLinkSuggestion";
 import { UserMentionSuggestion } from "./extensions/userMentionSuggestion";
 import { DateSuggestion } from "./extensions/dateSuggestion";
 import { BlockShortcuts } from "./extensions/blockShortcuts";
-import { SlashMenu, type SlashItem } from "./extensions/slashMenu";
+import { SlashMenu, type SlashMenuState } from "./extensions/slashMenu";
+import { LinkEditHost, LinkEditShortcut } from "./components/LinkEditPopover";
+import { InlinePromptHost } from "./components/InlinePromptPopover";
 import { AlertDecoration } from "./extensions/alertDecoration";
 import { TocDecoration } from "./extensions/tocDecoration";
 import { ColumnDrag } from "./extensions/columnDrag";
@@ -32,6 +35,9 @@ import { DatePickerPopup } from "./components/DatePickerPopup";
 import { BubbleToolbar } from "./components/BubbleToolbar";
 import { TopToolbar } from "./components/TopToolbar";
 import { TableToolbar } from "./components/TableToolbar";
+import { PanelToolbar } from "./components/PanelToolbar";
+import { MacroEditorContext } from "./components/MacroBlockView";
+import { setMacroInsertionBlocked } from "./extensions/macroBlock";
 import { PasteLinkMenu } from "./components/PasteLinkMenu";
 import { UrlPaste, type UrlPasteInfo } from "./extensions/urlPaste";
 import {
@@ -95,6 +101,11 @@ export interface WikiEditorProps {
    * 툴바 줄은 전체 너비, 제목·본문은 가운데 칼럼이라 제목을 에디터 안쪽에 그려야 폭이 맞는다.
    */
   contentHeader?: ReactNode;
+  /**
+   * 새 매크로·상태 배지 삽입을 막는다 — 공동 편집 방에 이전 스키마 편집기 참여자가 있을 때(WIKI-1).
+   * 그 편집기가 모르는 노드를 버리기 때문이다. 이미 있는 노드의 편집은 막지 않는다.
+   */
+  blockMacroInsertion?: boolean;
 }
 
 export { safeParse } from "./markdown";
@@ -110,6 +121,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
     onUploadStateChange,
     collaborationExtensions,
     contentHeader,
+    blockMacroInsertion = false,
   }, ref) {
     // onUpdate는 useEditor 설정 시점에 캡처되므로 콜백을 ref로 최신화한다(재구독 없이).
     const onDirtyRef = useRef(onDirty);
@@ -210,12 +222,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       command: (isoDate: string) => void;
     } | null>(null);
     // "/" 슬래시 메뉴 팝업 상태 — SlashMenu가 onStateChange로 밀어넣는다
-    const [slashMenu, setSlashMenu] = useState<{
-      items: SlashItem[];
-      highlight: number;
-      clientRect: DOMRect | null;
-      command: (item: SlashItem) => void;
-    } | null>(null);
+    const [slashMenu, setSlashMenu] = useState<SlashMenuState | null>(null);
     // 이모지 피커(W6 T4) 열림 상태 — TopToolbar의 이모지 버튼과 슬래시 메뉴 "이모지" 항목이
     // 같은 팝오버를 공유하므로 여기(WikiEditor)로 끌어올린다. SlashMenu 확장은 useEditor 안에서
     // 구성되므로 TopToolbar가 마운트되기 전에 이미 이 상태의 setter를 필요로 한다.
@@ -250,8 +257,11 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           onOpenEmoji: () => setEmojiPickerOpen(true),
           onUploadImage: () => imageInputRef.current?.click(),
         }),
+        // Ctrl/⌘+K → 인라인 링크 팝오버(WIKI-1 B2). 화면 전용이라 base.ts가 아니라 여기다.
+        LinkEditShortcut,
         UrlPaste.configure({ onPaste: setPasteMenu }),
         AlertDecoration,
+        // `::toc` 텍스트 문단 폴백 — 배포 전부터 있던 공동 편집 방(Yjs 상태)은 목차가 노드가 아니다(WIKI-1 리뷰 I1)
         TocDecoration,
         BlockShortcuts,
         // 열 너비 조절·열 재배치·끌어서 분할. 스키마에 영향이 없는 뷰 전용이라 base.ts가 아니라
@@ -526,6 +536,11 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       };
     }, []);
 
+    const macroContext = useMemo(() => ({ spaceId }), [spaceId]);
+    useEffect(() => {
+      if (editor && !editor.isDestroyed) setMacroInsertionBlocked(editor, blockMacroInsertion);
+    }, [editor, blockMacroInsertion]);
+
     const activeUploadCount = uploadTasks.filter(
       (task) => task.status === "uploading" || task.status === "placing",
     ).length;
@@ -563,6 +578,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           />
         )}
         {editor && <TableToolbar editor={editor} />}
+        {editor && <PanelToolbar editor={editor} />}
         <div className="wiki-editor-content">
           {contentHeader}
           <UploadRail
@@ -571,7 +587,10 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
             onRetry={retryUpload}
             onDismiss={dismissUpload}
           />
-          <EditorContent editor={editor} />
+          {/* 매크로 블록 NodeView(포털)가 스페이스를 알아야 미리보기를 조회한다(WIKI-1 A2) */}
+          <MacroEditorContext.Provider value={macroContext}>
+            <EditorContent editor={editor} />
+          </MacroEditorContext.Provider>
           {uploadError && <div className="wiki-editor-upload-error" role="alert">{uploadError}</div>}
         </div>
         {editor && <BubbleToolbar editor={editor} />}
@@ -628,6 +647,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           <SuggestionPopup
             ariaLabel="블록 삽입 메뉴"
             items={slashMenu.items}
+            groups={slashMenu.groups}
             highlight={slashMenu.highlight}
             anchor={{
               top: slashMenu.clientRect.top,
@@ -635,8 +655,13 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
               left: slashMenu.clientRect.left,
             }}
             onPick={(i) => slashMenu.command(slashMenu.items[i])}
+            onHover={slashMenu.setHighlight}
+            emptyText="결과 없음"
           />
         )}
+        {/* 링크 팝오버·링크 툴바와 작은 입력 팝오버(이미지 URL·ALM 이슈) — prompt 대체(WIKI-1 B2) */}
+        {editor && <LinkEditHost editor={editor} spaceId={spaceId} />}
+        {editor && <InlinePromptHost editor={editor} />}
       </div>
     );
   },

@@ -51,6 +51,25 @@ export interface CollaborationParticipant {
 export interface AwarenessState {
   clientId: number;
   user?: unknown;
+  /** 참여자 편집기의 스키마 버전(EDITOR_SCHEMA_VERSION). 이 필드 이전 편집기는 보내지 않는다. */
+  editorSchema?: unknown;
+}
+
+/**
+ * 편집기 스키마 버전 — awareness `editorSchema` 필드로 게시한다(WIKI-1).
+ * 2 = 매크로 블록(`macroBlock`)·상태 배지(`statusLozenge`) 노드 도입. 같은 방의 이전 편집기는 이 노드를
+ * 모르는 노드로 버리므로, 낮거나 없는 참여자가 있으면 화면이 경고한다(방 리셋 대신 감지 — 오케스트레이터 결정).
+ * 스키마에 영향 주는 노드를 추가하면 올린다.
+ */
+export const EDITOR_SCHEMA_VERSION = 2;
+
+/** 나를 뺀 참여자 중 스키마 버전이 없거나 낮은 이가 있는가. user 필드가 없는(아직 자기소개 전) 상태는 세지 않는다. */
+export function hasLegacySchemaPeer(states: AwarenessState[], selfClientId: number): boolean {
+  return states.some((state) =>
+    state.clientId !== selfClientId
+    && isParticipant(state.user)
+    && !(typeof state.editorSchema === "number" && state.editorSchema >= EDITOR_SCHEMA_VERSION),
+  );
 }
 
 export interface CollaborationSessionCallbacks {
@@ -64,6 +83,8 @@ export interface CollaborationSessionCallbacks {
   onReset: (message: string, cause?: CollaborationStaleCause) => void;
   /** 인증 거부. true를 돌려주면 호출자가 재시도를 맡은 것으로 보고 오류 상태로 바꾸지 않는다. */
   onAuthenticationFailed?: () => boolean;
+  /** awareness가 바뀔 때마다 "이전 스키마 편집기를 쓰는 참여자가 있는가"를 알린다(WIKI-1). */
+  onLegacySchemaPeer?: (present: boolean) => void;
 }
 
 export interface CreateCollaborationSessionOptions extends CollaborationSessionCallbacks {
@@ -270,6 +291,7 @@ export function createCollaborationSession(
     onReset,
     getPages,
     onAuthenticationFailed,
+    onLegacySchemaPeer,
   } = options;
   assertTicket(initialTicket, pageId);
   assertTicketDraftEpoch(initialTicket, draftEpoch);
@@ -355,7 +377,10 @@ export function createCollaborationSession(
         onError(ticketFailure ?? "공동 편집 인증에 실패했습니다. 다시 연결해 주세요.");
       },
       onAwarenessChange: ({ states }) => {
-        if (!destroyed) onParticipants(participantsFromAwareness(states));
+        if (destroyed) return;
+        onParticipants(participantsFromAwareness(states));
+        // awareness의 내 clientID는 Y.Doc의 clientID와 같다(y-protocols Awareness)
+        onLegacySchemaPeer?.(hasLegacySchemaPeer(states, document.clientID));
       },
     });
   } catch (error) {
@@ -369,6 +394,7 @@ export function createCollaborationSession(
     name: user.name,
     color: participantColor(user.id),
   });
+  liveProvider.setAwarenessField("editorSchema", EDITOR_SCHEMA_VERSION);
   const extensions = [
     ...buildCollaborationExtensions({ document, getPages }),
     CollaborationCursor.configure({

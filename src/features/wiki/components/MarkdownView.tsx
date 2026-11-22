@@ -271,7 +271,9 @@ function MarkdownDiv({
   // 콘텐츠 매크로(W27-3) — 스페이스를 알아야 조회할 수 있다. 발췌처럼 모르면 마커 텍스트로 남긴다.
   if (classes?.includes("md-pages-by-label")) {
     const label = (rest["data-label"] ?? "").trim();
-    if (!spaceId || !label) return <div className="md-pages-by-label is-inert">::pages-by-label[{label}]</div>;
+    if (!spaceId) return <div className="md-pages-by-label is-inert">::pages-by-label[{label}]</div>;
+    // 빈 라벨로 조회하면 스페이스 전체가 나간다 — 조회하지 않고 안내만 한다(편집기의 빈 매크로와 짝, WIKI-1)
+    if (!label) return <div className="md-pages-by-label is-empty">라벨이 지정되지 않았습니다</div>;
     return <PagesByLabel label={label} spaceId={spaceId} />;
   }
   if (classes?.includes("md-recently-updated")) {
@@ -287,17 +289,19 @@ function MarkdownDiv({
   // 속성 보고서(`::properties-report[라벨]`, W23) — 발췌 포함과 같은 조건에서만 실제로 모은다.
   if (className?.split(/\s+/).includes("md-properties-report")) {
     const label = (rest["data-label"] ?? "").trim();
-    if (!spaceId || depth > 0 || !label) {
+    if (!spaceId || depth > 0) {
       return <div className="md-properties-report is-inert">::properties-report[{label}]</div>;
     }
+    if (!label) return <div className="md-properties-report is-empty">라벨이 지정되지 않았습니다</div>;
     return <PropertiesReport label={label} spaceId={spaceId} />;
   }
   // 발췌 포함(`::excerpt-include[제목]`, W23) — 스페이스를 알고 한 단계 안일 때만 실제로 가져온다.
   if (className?.split(/\s+/).includes("md-excerpt-include")) {
     const title = (rest["data-title"] ?? "").trim();
-    if (!spaceId || depth > 0 || !title) {
+    if (!spaceId || depth > 0) {
       return <div className="md-excerpt-include is-inert">::excerpt-include[{title}]</div>;
     }
+    if (!title) return <div className="md-excerpt-include is-empty">가져올 문서가 지정되지 않았습니다</div>;
     return (
       <ExcerptInclude
         title={title}

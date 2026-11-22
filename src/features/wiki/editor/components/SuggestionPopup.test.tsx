@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SuggestionPopup } from "./SuggestionPopup";
 
@@ -38,17 +38,18 @@ describe("SuggestionPopup 위치 보정", () => {
     // 뷰포트 768 기준 한참 위 — 200px 목록이 그대로 들어간다
     const list = renderAt({ top: 100, bottom: 120, left: 40 });
 
-    expect(list).toHaveStyle({ top: "124px" }); // bottom + GAP(4)
+    expect(list).toHaveStyle({ top: "128px" }); // bottom + GAP(8, 05 §1.2)
     expect(list).toHaveStyle({ left: "40px" });
   });
 
   it("아래 공간이 모자라면 캐럿 위로 뒤집는다", () => {
     stubPopupSize(220, 200);
-    // 캐럿이 문서 하단(bottom 740) — 740+4+200=944 > 768이라 아래로는 못 그린다
+    // 캐럿이 문서 하단(bottom 740) — 740+8+200=948 > 768이라 아래로는 못 그린다
     const list = renderAt({ top: 720, bottom: 740, left: 40 });
 
-    // top(720) - GAP(4) - height(200) = 516
-    expect(list).toHaveStyle({ top: "516px" });
+    // top(720) - GAP(8) - height(200) = 512
+    expect(list).toHaveStyle({ top: "512px" });
+    expect(list).toHaveAttribute("data-placement", "top");
   });
 
   it("위아래 어디에도 안 들어가면 뷰포트 안으로 밀어넣는다", () => {
@@ -109,5 +110,52 @@ describe("SuggestionPopup — 키보드 순회 스크롤", () => {
     } finally {
       proto.scrollIntoView = original;
     }
+  });
+});
+
+describe("SuggestionPopup — 그룹·결과 없음·마우스 하이라이트(WIKI-1 B1)", () => {
+  const anchor = { top: 10, bottom: 30, left: 10 };
+
+  it("그룹 헤더는 role=group의 이름이 되고, 행은 그 안의 option이다", () => {
+    render(
+      <SuggestionPopup
+        ariaLabel="블록 삽입 메뉴"
+        items={[
+          { id: "table", label: "표" },
+          { id: "h1", label: "제목 1" },
+          { id: "bullet", label: "글머리 목록" },
+        ]}
+        groups={["최근 사용", "기본 서식", "목록"]}
+        highlight={0}
+        anchor={anchor}
+        onPick={() => {}}
+      />,
+    );
+    const recent = screen.getByRole("group", { name: "최근 사용" });
+    expect(within(recent).getByRole("option", { name: "표" })).toHaveAttribute("aria-selected", "true");
+    expect(within(screen.getByRole("group", { name: "목록" })).getByRole("option", { name: "글머리 목록" })).toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+  });
+
+  it("결과 0건이고 emptyText가 있으면 '결과 없음' 안내를 그린다(선택 가능한 행은 없다)", () => {
+    render(<SuggestionPopup ariaLabel="블록 삽입 메뉴" items={[]} highlight={0} anchor={anchor} onPick={() => {}} emptyText="결과 없음" />);
+    expect(screen.getByText("결과 없음")).toBeInTheDocument();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+  });
+
+  it("마우스를 움직여 가리킨 행으로 하이라이트를 옮긴다(onHover)", () => {
+    const onHover = vi.fn();
+    render(
+      <SuggestionPopup
+        ariaLabel="블록 삽입 메뉴"
+        items={ITEMS}
+        highlight={0}
+        anchor={anchor}
+        onPick={() => {}}
+        onHover={onHover}
+      />,
+    );
+    fireEvent.mouseMove(screen.getByRole("button", { name: "제목 2" }));
+    expect(onHover).toHaveBeenCalledWith(1);
   });
 });

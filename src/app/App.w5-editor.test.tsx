@@ -51,24 +51,26 @@ describe("W5 블록 에디터 — 편집 화면", () => {
     expect((await getPage("pg1"))!.body).toBe(before);
   });
 
-  it("본문 변경 후 취소를 누르면 confirm을 묻고, 거부하면 편집에 머문다", async () => {
+  it("본문 변경 후 취소를 누르면 확인을 묻고, 거부하면 편집에 머문다", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderApp("/spaces/sp1/pages/pg1/edit");
     await waitFor(() => expect(editorRegistry.current).toBeTruthy());
     editorRegistry.current!.commands.insertContent("변경");
     await user.click(screen.getByRole("button", { name: "닫기" }));
-    expect(confirmSpy).toHaveBeenCalledWith("저장하지 않은 변경이 있습니다. 나가시겠습니까?");
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 변경이 있습니다" });
+    await user.click(within(dialog).getByRole("button", { name: "계속 편집" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByTestId("location")).toHaveTextContent("/edit");
-    confirmSpy.mockRestore();
   });
 
-  it("변경이 없으면 취소 시 confirm 없이 이동한다", async () => {
+  it("변경이 없으면 취소 시 확인 없이 이동한다", async () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, "confirm");
     renderApp("/spaces/sp1/pages/pg1/edit");
     await waitFor(() => expect(editorRegistry.current).toBeTruthy());
     await user.click(screen.getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/\/spaces\/sp1\/pages\/pg1$/));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(confirmSpy).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
   });

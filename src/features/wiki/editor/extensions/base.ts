@@ -8,6 +8,8 @@ import Table from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import { ColorTableCell, ColorTableHeader } from "./tableCellColor";
 import { BookmarkCard } from "./bookmarkCard";
+import { MacroBlock } from "./macroBlock";
+import { StatusLozenge } from "./statusLozenge";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Image from "@tiptap/extension-image";
@@ -131,6 +133,10 @@ export function buildBaseExtensions(options: BaseExtensionOptions = {}): Extensi
     // 글자색·배경색 — 저장은 텍스트 지시자 `:c[..]{.red}`/`:bg[..]{.yellow}`(extensions/textColors.ts)
     TextColor,
     BgColor,
+    // 매크로 블록·상태 배지(WIKI-1) — 저장 문법은 기존 지시자 그대로(`::toc`·`::pages-by-label[..]`·
+    // `$$ … $$`·`:status[..]{.info}` 등). 편집기 안에서 미리보기·설정 팝오버가 붙은 노드가 될 뿐이다.
+    MacroBlock,
+    StatusLozenge,
     Markdown.configure({
       html: false, // 생 HTML은 텍스트로 보존 (손실 정책)
       linkify: false,

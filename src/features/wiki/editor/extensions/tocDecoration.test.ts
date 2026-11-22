@@ -62,3 +62,23 @@ describe("TocDecoration — `::toc` 라이브 목차", () => {
     }
   });
 });
+
+describe("TocDecoration — WIKI-1 이후 폴백 범위", () => {
+  it("텍스트가 정확히 `::toc`인 문단만 — 앞뒤 공백이 붙은 문단은 아니다", () => {
+    const editor = editorWith([p(" ::toc ")]);
+    try {
+      expect(editor.view.dom.querySelector("nav.toc-live")).toBeNull();
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it("목차 노드(macroBlock)에는 데코레이션을 그리지 않는다 — 노드 자신의 라이브 목차와 겹치지 않는다", () => {
+    const editor = editorWith([{ type: "macroBlock", attrs: { kind: "toc" } }, h(1, "개요")]);
+    try {
+      expect(editor.view.dom.querySelector(".toc-marker")).toBeNull();
+    } finally {
+      editor.destroy();
+    }
+  });
+});

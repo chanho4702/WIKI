@@ -46,14 +46,17 @@ describe("W2 페이지 편집·생성", () => {
 
   it("수정 화면에서 취소하면 보기로 돌아가고 내용은 바뀌지 않는다", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, "confirm");
     renderApp("/spaces/sp1/pages/pg2/edit");
     const titleField = await screen.findByPlaceholderText("제목 없음");
     await user.clear(titleField);
     await user.type(titleField, "버려질 제목");
     await user.click(screen.getByRole("button", { name: "닫기" }));
-    // Task 5: 제목 변경 후 취소는 confirm을 거치고 동의하면 이동
-    expect(confirmSpy).toHaveBeenCalledWith("저장하지 않은 변경이 있습니다. 나가시겠습니까?");
+    // Task 5: 제목 변경 후 취소는 확인을 거치고 동의하면 이동 — 브라우저 confirm이 아니라 DS 확인 대화상자(WIKI-1 B2)
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 변경이 있습니다" });
+    expect(within(dialog).getByText("이 화면을 떠나면 저장하지 않은 편집 내용이 사라집니다.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "나가기" }));
+    expect(confirmSpy).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.getByTestId("location")).toHaveTextContent(/\/spaces\/sp1\/pages\/pg2$/);
     });
@@ -96,7 +99,7 @@ describe("W2 페이지 편집·생성", () => {
 
   it("저장 충돌에서 서버본 재로드를 확인하면 로컬 편집 대신 최신 본문으로 에디터를 다시 만든다", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, "confirm");
     renderApp("/spaces/sp1/pages/pg2/edit");
     const titleField = await screen.findByRole("textbox", { name: "페이지 제목" });
     await waitFor(() => expect(editorRegistry.current).toBeTruthy());
@@ -110,9 +113,12 @@ describe("W2 페이지 편집·생성", () => {
     const conflict = await screen.findByRole("alert");
     await user.click(within(conflict).getByRole("button", { name: "서버본으로 다시 불러오기" }));
 
-    expect(confirmSpy).toHaveBeenCalledWith(
-      "내 편집 내용을 버리고 서버에 저장된 최신 내용으로 다시 불러오시겠습니까?",
-    );
+    const reloadDialog = await screen.findByRole("dialog", { name: "서버본으로 다시 불러올까요?" });
+    expect(
+      within(reloadDialog).getByText("내 편집 내용을 버리고 서버에 저장된 최신 내용으로 다시 불러옵니다."),
+    ).toBeInTheDocument();
+    await user.click(within(reloadDialog).getByRole("button", { name: "다시 불러오기" }));
+    expect(confirmSpy).not.toHaveBeenCalled();
     // 제목 입력은 에디터 콘텐츠 칼럼 안에 있어(2026-08-23 레이아웃) 재로드 시 에디터와 함께
     // 리마운트된다 — 캡처해 둔 노드가 아니라 다시 쿼리해서 확인한다.
     await waitFor(() =>

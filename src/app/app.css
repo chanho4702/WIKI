@@ -2991,61 +2991,162 @@ body {
   color: var(--chanho-color-text-danger);
 }
 
-/* W5: 에디터 서제스천 팝업(공용) — [[ 자동완성·슬래시 메뉴 */
+/* W5→WIKI-1 B1: 에디터 서제스천 팝업(공용) — [[ 자동완성·@멘션·슬래시 메뉴·요소 브라우저 목록.
+ * 수치는 컨플루언스 편집기 type-ahead 실측(_workspace/wiki-editor-ux/05 §1): 폭 320, 최대 높이 380(≈5.5행),
+ * 패딩 4px 0, 행 = [아이콘 타일 32] [제목 14/20 · 설명 12/16] [단축키 배지], 버튼 패딩 6px 12px(행 48px — 오케스트레이터 결정).
+ * 설명 없는 한 줄 행([[·@)은 36px. */
 .editor-suggestions {
   position: fixed;
   z-index: 30;
+  box-sizing: border-box;
   margin: 0;
-  padding: var(--chanho-space-50);
+  padding: var(--chanho-space-50) 0;
   list-style: none;
   background: var(--chanho-color-background-surface-overlay);
-  border-radius: var(--chanho-radius-medium);
+  border-radius: var(--chanho-radius-small);
   box-shadow: var(--chanho-shadow-overlay);
-  min-width: 220px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
   /* 항목이 많아도 뷰포트를 넘지 않게 — 위로 뒤집어도 안 들어가는 길이가 되면
      팝업 자체가 스크롤한다(SuggestionPopup의 위치 보정과 한 쌍). */
-  max-height: min(320px, 50vh);
+  max-height: min(380px, 50vh);
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* [[ 자동완성·@멘션은 아이콘·설명이 없는 짧은 목록이라 폭을 내용에 맞춘다 */
+.editor-suggestions:not(:has(.editor-suggestion-tile)) {
+  width: auto;
+  min-width: 220px;
+  max-width: min(360px, calc(100vw - 16px));
 }
 
-/* DS 메뉴(Dropdown·Select의 data-highlighted)와 같은 강조 배경 — 한 단계 진한 hovered를 쓰면 다크에서
- * 설명 줄(text.subtle) 대비가 4.36:1로 AA에 못 미쳤다. */
-.editor-suggestions [aria-selected="true"] button {
-  background: var(--chanho-color-background-neutral);
+.editor-suggestion-section,
+.editor-suggestion-group-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 그룹 헤더 — 12/16 semibold text-subtle, 위 12·아래 4(05 §1.5). 키보드 순회 대상이 아니다(role=group의 이름).
+ * 좌우는 행 패딩(12px)과 같게 둬 헤더 글자가 아이콘 타일 왼쪽 선에 맞는다. */
+.editor-suggestion-group {
+  padding: var(--chanho-space-150) var(--chanho-space-150) var(--chanho-space-50);
+  font-size: var(--chanho-font-size-75);
+  font-weight: var(--chanho-font-weight-semibold);
+  line-height: 16px;
+  color: var(--chanho-color-text-subtle);
+}
+.editor-suggestion-section:first-child .editor-suggestion-group {
+  padding-top: var(--chanho-space-100);
 }
 
-.editor-suggestions button {
-  display: block;
+.editor-suggestion-row {
+  list-style: none;
+}
+li.editor-suggestion-row > button {
+  display: flex;
+  align-items: center;
+  gap: var(--chanho-space-150);
+  box-sizing: border-box;
   width: 100%;
-  text-align: left;
+  min-height: 36px;
+  padding: var(--chanho-space-75) var(--chanho-space-150);
   border: none;
+  border-radius: 0;
   background: none;
-  padding: var(--chanho-space-100) var(--chanho-space-200);
-  border-radius: var(--chanho-radius-small);
+  color: var(--chanho-color-text-default);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
+}
+/* 선택 하나만 — 배경 neutral + 왼쪽 2px 안쪽 바(border-selected), 05 §1.4. 마우스와 키보드가 같은 상태
+ * (aria-selected)를 쓰고 :hover는 따로 칠하지 않는다 — 포인터 행과 키보드 행이 동시에 칠해지면 Enter가
+ * 어느 쪽을 고르는지 헷갈린다(P7). */
+/* 설명 있는 2줄 행은 48px(오케스트레이터 결정 — 05의 52px보다 촘촘히) */
+li.editor-suggestion-row:has(.editor-suggestion-description) > button {
+  min-height: 48px;
+}
+li.editor-suggestion-row[aria-selected="true"] > button {
+  background: var(--chanho-color-background-neutral);
+  box-shadow: inset 2px 0 0 var(--chanho-color-border-selected);
+}
+
+/* 아이콘 타일 — 32px 정사각, 1px 테두리, 표면색(05 §1.3 [신형 A]). 아이콘 색은 하나로 통일 */
+.editor-suggestion-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--chanho-radius-small);
+  border: 1px solid var(--chanho-color-border-default);
+  background: var(--chanho-color-background-surface);
   color: var(--chanho-color-text-default);
 }
-
-/* 슬래시 메뉴 항목 아이콘(lucide) — 아이콘이 있을 때만 렌더된다(wikiLink 자동완성은 아이콘 없음).
- * float-left로 두어 라벨(블록)이 오른쪽에 오고, 텍스트 래퍼 마크업 없이도 정렬이 유지된다. */
-.editor-suggestion-icon {
-  float: left;
-  margin-right: var(--chanho-space-100);
-  padding-top: 2px;
-  color: var(--chanho-color-text-subtle);
+.editor-suggestion-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
-.editor-suggestions [aria-selected="true"] .editor-suggestion-icon {
-  color: var(--chanho-color-text-brand);
-}
-
-/* W6: 슬래시 메뉴 항목의 설명 줄(요소 브라우저 스타일) — wikiLink 자동완성은 description이 없어 렌더되지 않는다 */
 .editor-suggestion-label {
-  display: block;
+  overflow: hidden;
+  font-size: var(--chanho-font-size-100);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .editor-suggestion-description {
-  display: block;
+  overflow: hidden;
   font-size: var(--chanho-font-size-75);
+  line-height: 16px;
   color: var(--chanho-color-text-subtle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 단축키 배지 — 제목 줄 오른쪽 끝, 12px, neutral 배경, 라운드 4, 패딩 2px 4px(05 §1.3) */
+.editor-suggestions .editor-suggestion-shortcut,
+.insert-menu-list .editor-suggestion-shortcut {
+  flex: none;
+  align-self: flex-start;
+  margin: 2px 0 0 auto;
+  padding: 2px var(--chanho-space-50);
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-neutral);
+  color: var(--chanho-color-text-subtle);
+  font-size: var(--chanho-font-size-75);
+  line-height: 16px;
+}
+@media (max-width: 760px) {
+  .editor-suggestions .editor-suggestion-shortcut,
+  .insert-menu-list .editor-suggestion-shortcut {
+    display: none;
+  }
+}
+
+/* 결과 0건 — 한 줄 안내 + Esc 힌트(행이 아니라 선택되지 않는다) */
+.editor-suggestion-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--chanho-space-100);
+  padding: var(--chanho-space-150);
+  list-style: none;
+  font-size: var(--chanho-font-size-100);
+  color: var(--chanho-color-text-subtle);
+}
+.editor-suggestion-empty-hint {
+  font-size: var(--chanho-font-size-75);
+  color: var(--chanho-color-text-subtlest);
+}
+.editor-suggestion-empty-hint kbd {
+  padding: 0 var(--chanho-space-50);
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-neutral);
+  font-family: var(--chanho-font-family-sans);
+  font-size: var(--chanho-font-size-75);
 }
 
 /* W4: 트리 드래그 */
@@ -3180,79 +3281,67 @@ body {
   color: var(--wiki-chip-accent-blue-text);
 }
 
-/* W6: 요소 브라우저(InsertMenu) — TopToolbar 끝의 + 버튼과 팝오버 */
+/* W6→WIKI-1 B1: 요소 브라우저(InsertMenu) — TopToolbar 끝의 + 버튼과 팝오버.
+ * 행·그룹은 슬래시 메뉴(.editor-suggestion-*)와 공유하고, 검색창은 상단 고정·목록만 스크롤한다. */
 .insert-menu {
   position: relative;
   display: inline-flex;
 }
-.insert-menu-trigger {
-  border: none;
-  background: none;
-  padding: var(--chanho-space-50) var(--chanho-space-100);
-  border-radius: var(--chanho-radius-small);
-  cursor: pointer;
-  font-weight: var(--chanho-font-weight-semibold);
-  color: var(--chanho-color-text-default);
-  min-width: 30px;
-}
-.insert-menu-trigger:hover {
-  background: var(--chanho-color-background-neutral-hovered);
-}
 .insert-menu-popover {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  right: 0;
   z-index: 30;
-  width: 260px;
-  padding: var(--chanho-space-100);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 16px);
   background: var(--chanho-color-background-surface-overlay);
-  border-radius: var(--chanho-radius-medium);
+  border-radius: var(--chanho-radius-small);
   box-shadow: var(--chanho-shadow-overlay);
+  overflow: hidden;
+}
+.insert-menu-search {
+  position: relative;
+  padding: var(--chanho-space-100);
+  border-bottom: 1px solid var(--chanho-color-border-default);
+}
+.insert-menu-search-icon {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--chanho-space-100) + var(--chanho-space-100));
+  transform: translateY(-50%);
+  color: var(--chanho-color-text-subtlest);
+  pointer-events: none;
 }
 .insert-menu-filter {
   width: 100%;
   box-sizing: border-box;
-  padding: var(--chanho-space-100) var(--chanho-space-100);
-  margin-bottom: var(--chanho-space-100);
-  border: 1px solid var(--chanho-color-border-default);
+  height: 32px;
+  padding: 0 var(--chanho-space-100) 0 calc(var(--chanho-space-100) + 14px + var(--chanho-space-100));
+  border: 1px solid var(--chanho-color-border-input);
   border-radius: var(--chanho-radius-small);
-  background: transparent;
+  background: var(--chanho-color-background-input);
   color: var(--chanho-color-text-default);
+  font: inherit;
+  font-size: var(--chanho-font-size-100);
+}
+.insert-menu-filter::placeholder {
+  color: var(--chanho-color-text-subtlest);
+}
+.insert-menu-filter:focus {
+  outline: none;
+  border-color: var(--chanho-color-border-focused);
+  box-shadow: inset 0 0 0 1px var(--chanho-color-border-focused);
 }
 .insert-menu-list {
   margin: 0;
-  padding: 0;
+  padding: var(--chanho-space-50) 0;
   list-style: none;
-  max-height: 280px;
+  max-height: min(380px, 60vh);
   overflow-y: auto;
-}
-.insert-menu-list button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: none;
-  background: none;
-  padding: var(--chanho-space-100) var(--chanho-space-200);
-  border-radius: var(--chanho-radius-small);
-  cursor: pointer;
-  color: var(--chanho-color-text-default);
-  transition: background var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard), color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
-}
-.insert-menu-list button:hover,
-.insert-menu-list button.is-highlighted {
-  background: var(--chanho-color-background-neutral-hovered);
-}
-.insert-menu-item-label {
-  display: block;
-}
-.insert-menu-item-description {
-  display: block;
-  font-size: var(--chanho-font-size-75);
-  color: var(--chanho-color-text-subtle);
-}
-.insert-menu-empty {
-  padding: var(--chanho-space-100) var(--chanho-space-200);
-  color: var(--chanho-color-text-subtle);
+  overscroll-behavior: contain;
 }
 
 /* W6: 스페이스 플라이아웃 패널 — 사이드바 옆(전체 폭 기준 오른쪽)에 뜨는 필터+전환 패널.
@@ -8108,4 +8197,596 @@ a.page-view-owner:hover {
   display: flex;
   justify-content: flex-end;
   gap: var(--chanho-space-100);
+}
+
+/* ── 삽입 메뉴·팝오버 (WIKI-1 B) ─────────────────────────────
+ * 슬래시 메뉴·요소 브라우저 등장 방향, 툴바 버튼 규격(32px 정사각·라운드 4·selected 활성),
+ * 스크롤 시 툴바 그림자, 인라인 입력/링크 팝오버, 링크 툴바, 편집 크롬(저장 점·변경 요약 묶음). */
+
+/* 캐럿 위로 뒤집힌 메뉴·팝오버는 아래(캐럿 쪽)에서 올라온다 — 기본(아래로 열림)은 위에서 내려온다 */
+.editor-suggestions[data-placement="top"],
+.editor-inline-popover[data-placement="top"],
+.link-toolbar[data-placement="top"] {
+  --wiki-popover-from-y: 4px;
+}
+.editor-inline-popover,
+.link-toolbar {
+  animation: wiki-popover-in var(--chanho-motion-duration-base) var(--chanho-motion-easing-enter);
+}
+
+/* 상단 툴바 — 버튼 32px 정사각, 활성(aria-pressed)은 selected 토큰. 요소 브라우저 팝오버 안 버튼은 제외 */
+.top-toolbar {
+  gap: var(--chanho-space-25);
+  transition: box-shadow var(--chanho-motion-duration-base) var(--chanho-motion-easing-standard);
+}
+.top-toolbar.is-stuck {
+  box-shadow: var(--chanho-shadow-100);
+}
+.top-toolbar > button,
+.top-toolbar > .insert-menu > .insert-menu-trigger,
+.top-toolbar .emoji-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--chanho-space-75);
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: none;
+  color: var(--chanho-color-text-subtle);
+  cursor: pointer;
+}
+.top-toolbar > button:hover:not(:disabled),
+.top-toolbar > .insert-menu > .insert-menu-trigger:hover,
+.top-toolbar .emoji-picker-trigger:hover {
+  background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
+}
+.top-toolbar > button[aria-pressed="true"],
+.top-toolbar > .insert-menu > .insert-menu-trigger[aria-expanded="true"] {
+  background: var(--chanho-color-background-selected);
+  color: var(--chanho-color-text-selected);
+}
+.top-toolbar > button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--chanho-color-background-selected-hovered);
+  color: var(--chanho-color-text-selected);
+}
+.top-toolbar-divider {
+  flex: none;
+  height: 20px;
+  margin: 0 var(--chanho-space-75);
+}
+/* 요소 브라우저 행은 툴바 버튼 규칙을 받지 않는다(같은 .top-toolbar 안이라 일반 button 규칙이 닿는다) */
+.top-toolbar .insert-menu-popover li.editor-suggestion-row > button {
+  min-width: 0;
+  padding: var(--chanho-space-75) var(--chanho-space-150);
+  border-radius: 0;
+  font-weight: inherit;
+}
+.top-toolbar .insert-menu-popover li.editor-suggestion-row > button:hover:not(:disabled) {
+  background: none;
+}
+.top-toolbar .insert-menu-popover li.editor-suggestion-row[aria-selected="true"] > button,
+.top-toolbar .insert-menu-popover li.editor-suggestion-row[aria-selected="true"] > button:hover:not(:disabled) {
+  background: var(--chanho-color-background-neutral);
+  box-shadow: inset 2px 0 0 var(--chanho-color-border-selected);
+}
+
+/* 인라인 입력 팝오버(이미지 URL·ALM 이슈)·링크 팝오버 — 선택 영역 아래 고정 위치 */
+.editor-inline-popover {
+  position: fixed;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-100);
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: var(--chanho-space-150) var(--chanho-space-200);
+  background: var(--chanho-color-background-surface-overlay);
+  border-radius: var(--chanho-radius-small);
+  box-shadow: var(--chanho-shadow-overlay);
+}
+.editor-inline-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--chanho-space-100);
+}
+.link-edit-results {
+  margin: 0 calc(-1 * var(--chanho-space-200));
+  padding: 0;
+  list-style: none;
+  max-height: 216px;
+  overflow-y: auto;
+}
+
+/* 링크 툴바 — 캐럿이 링크 위에 있을 때 그 아래 뜨는 작은 바(열기·편집·복사·해제) */
+.link-toolbar {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--chanho-space-75);
+  box-sizing: border-box;
+  min-height: 40px;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 0 var(--chanho-space-50);
+  background: var(--chanho-color-background-surface-overlay);
+  border-radius: var(--chanho-radius-small);
+  box-shadow: var(--chanho-shadow-overlay);
+}
+.link-toolbar-href {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 0 var(--chanho-space-100);
+  color: var(--chanho-color-text-link);
+  font-size: var(--chanho-font-size-75);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-toolbar-divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--chanho-color-border-default);
+}
+.link-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: none;
+  color: var(--chanho-color-text-subtle);
+  cursor: pointer;
+}
+.link-toolbar button:hover {
+  background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
+}
+.link-toolbar button:focus-visible {
+  outline: 2px solid var(--chanho-color-border-focused);
+  outline-offset: -2px;
+}
+
+/* 편집 크롬 — 저장 상태 점(색만으로 구분하지 않게 문구와 함께) */
+.edit-chrome-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--chanho-space-75);
+}
+.edit-chrome-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--chanho-radius-full);
+  background: var(--chanho-color-text-success);
+}
+.edit-chrome-status--dirty .edit-chrome-status-dot {
+  background: var(--chanho-color-text-warning);
+}
+/* 변경 요약 + 업데이트 — 저장 대상과 저장 동작을 한 묶음으로 */
+.edit-chrome-save-group {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--chanho-space-75);
+  min-width: 0;
+}
+.edit-chrome-save-group > button {
+  flex: none;
+}
+.edit-chrome-change-note-wrap {
+  position: relative;
+  flex: 0 1 220px;
+  min-width: 7rem;
+}
+.edit-chrome-change-note-wrap .edit-chrome-change-note {
+  max-width: none;
+}
+.edit-chrome-change-note-wrap input {
+  padding-left: calc(var(--chanho-space-100) + 14px + var(--chanho-space-75));
+}
+.edit-chrome-change-note-icon {
+  position: absolute;
+  top: 50%;
+  left: var(--chanho-space-100);
+  z-index: 1;
+  transform: translateY(-50%);
+  color: var(--chanho-color-text-subtlest);
+  pointer-events: none;
+}
+
+/* ── 매크로 블록 (WIKI-1 A) ──────────────────────────────────
+ * 컨플루언스 extension 프레임: 평상시엔 미리보기만, 호버에 1px 테두리 + 좌상단 이름표,
+ * 선택(NodeSelection)에 2px 선택 테두리 + 위쪽 플로팅 툴바(32px 버튼·16px 아이콘).
+ * 테두리는 box-shadow(inset)로 그려 호버·선택 전환에 레이아웃이 흔들리지 않는다.
+ * 전환은 motion 토큰 — 동작 줄이기면 DS 토큰이 1ms가 된다. */
+/* 좌우 음수 마진 + 같은 패딩 — 프레임은 본문 칼럼 바깥까지, 미리보기 글자는 문단과 같은 선에 맞춘다(05 §2.1) */
+.wiki-editor .ProseMirror .macro-block {
+  position: relative;
+  margin: var(--chanho-space-200) calc(-1 * var(--chanho-space-200));
+  padding: var(--chanho-space-100) var(--chanho-space-200);
+  border-radius: var(--chanho-radius-medium);
+  box-shadow: inset 0 0 0 1px transparent;
+  cursor: pointer;
+  transition:
+    box-shadow var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard),
+    background-color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+/* 호버 링은 border-input(05 §2.1 — 컨플루언스 extension hoverStyles) */
+.wiki-editor .ProseMirror .macro-block:hover,
+.wiki-editor .ProseMirror .macro-block:has(.macro-block-label:hover) {
+  box-shadow: inset 0 0 0 1px var(--chanho-color-border-input);
+}
+.wiki-editor .ProseMirror .macro-block.is-selected,
+.wiki-editor .ProseMirror .macro-block.ProseMirror-selectednode {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--chanho-color-border-selected);
+}
+/* 미리보기 안의 링크·버튼 모양은 그대로 두되, 편집 중엔 블록 선택이 우선이다 */
+.wiki-editor .ProseMirror .macro-block-preview {
+  min-height: 24px;
+}
+.wiki-editor .ProseMirror .macro-block-preview .markdown-body {
+  padding: 0;
+}
+.wiki-editor .ProseMirror .macro-block-preview .page-toc--inline,
+.wiki-editor .ProseMirror .macro-block-preview .md-pages-by-label,
+.wiki-editor .ProseMirror .macro-block-preview .md-recently-updated,
+.wiki-editor .ProseMirror .macro-block-preview .md-properties-report,
+.wiki-editor .ProseMirror .macro-block-preview .md-excerpt-include {
+  margin: 0;
+}
+/* 이름표 — 노드 위 왼쪽, 높이 24px·padding 0 8px·14px 글자(05 §2.2). 평소 숨김 → 호버·선택 때 표시 */
+.wiki-editor .ProseMirror .macro-block-label {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--chanho-space-75);
+  min-height: 24px;
+  padding: 0 var(--chanho-space-100);
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-neutral);
+  color: var(--chanho-color-text-subtle);
+  font: inherit;
+  font-size: var(--chanho-font-size-100);
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  translate: 0 calc(-100% - 4px);
+  transition:
+    opacity var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard),
+    background-color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.wiki-editor .ProseMirror .macro-block-label:hover {
+  background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
+}
+.wiki-editor .ProseMirror .macro-block:hover .macro-block-label,
+.wiki-editor .ProseMirror .macro-block.is-selected .macro-block-label {
+  opacity: 1;
+}
+.wiki-editor .ProseMirror .macro-block.is-selected .macro-block-label {
+  background: var(--chanho-color-background-selected);
+  color: var(--chanho-color-text-selected);
+}
+/* 플로팅 툴바 — 노드 아래 12px·가운데, min 40px·좌우 4px·간격 6px·32px 버튼(05 §6, 오케스트레이터 결정).
+ * 에디터에 포커스가 있을 때만 보인다(문서 첫 블록이 매크로면 로드 직후 선택 상태라서). 설정 팝오버가
+ * 열리면 같은 자리(블록 아래)를 팝오버가 쓰므로 툴바는 숨긴다. 가운데 정렬은 transform으로 —
+ * 등장 모션(wiki-popover-in)이 translate 속성을 쓰기 때문에 서로 덮어쓰지 않는다. */
+.wiki-editor .ProseMirror .macro-toolbar {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--chanho-space-50);
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-surface-overlay);
+  box-shadow: var(--chanho-shadow-overlay);
+  --wiki-popover-from-y: -4px;
+  animation: wiki-popover-in var(--chanho-motion-duration-base) var(--chanho-motion-easing-enter);
+}
+.wiki-editor .ProseMirror.ProseMirror-focused .macro-toolbar {
+  display: flex;
+}
+.wiki-editor .ProseMirror .macro-block.is-config-open .macro-toolbar {
+  display: none;
+}
+.macro-toolbar-btn,
+.panel-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: transparent;
+  color: var(--chanho-color-text-subtle);
+  cursor: pointer;
+  transition:
+    background-color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard),
+    color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.macro-toolbar-btn:hover,
+.panel-toolbar-btn:hover {
+  background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
+}
+.macro-toolbar-btn:focus-visible,
+.panel-toolbar-btn:focus-visible,
+.toc-live-item:focus-visible,
+.status-swatch:focus-visible,
+.status-preset:focus-visible,
+.macro-config-suggestion:focus-visible {
+  outline: none;
+  box-shadow: var(--chanho-focus-ring);
+}
+.macro-toolbar-btn.is-danger:hover {
+  background: var(--chanho-color-background-danger-subtler);
+  color: var(--chanho-color-text-danger);
+}
+.macro-toolbar-divider,
+.panel-toolbar-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--chanho-space-50);
+  background: var(--chanho-color-border-default);
+}
+/* 값이 빈 매크로의 안내 상자 — 가짜 기본값 대신 무엇을 정할지 보여 준다 */
+.wiki-editor .ProseMirror .macro-block-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: var(--chanho-space-150);
+  border: 1px dashed var(--chanho-color-border-default);
+  border-radius: var(--chanho-radius-small);
+  color: var(--chanho-color-text-subtlest);
+  font-size: var(--chanho-font-size-100);
+}
+.macro-math-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-50);
+  padding: var(--chanho-space-100) var(--chanho-space-150);
+  border: 1px solid var(--chanho-color-border-danger);
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-danger-subtler);
+}
+.macro-math-error-source {
+  font-family: var(--chanho-font-family-mono);
+  font-size: var(--chanho-font-size-100);
+  color: var(--chanho-color-text-default);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.macro-math-error-message {
+  color: var(--chanho-color-text-danger);
+  font-size: var(--chanho-font-size-75);
+}
+/* 편집기 라이브 목차 — 항목은 버튼(ProseMirror가 링크 클릭을 블록 선택으로 먹는다) */
+.toc-live-item {
+  padding: 0;
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: none;
+  color: var(--chanho-color-text-subtle);
+  font: inherit;
+  font-size: var(--chanho-font-size-100);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.toc-live-item:hover {
+  color: var(--chanho-color-text-brand);
+  text-decoration: underline;
+}
+/* 설정 팝오버 — 블록 아래 고정. 앵커는 블록 하단 가장자리의 0높이 줄이다 */
+.macro-config-anchor {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+}
+.macro-config {
+  width: 340px;
+}
+.macro-config-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-150);
+}
+.macro-config-title {
+  color: var(--chanho-color-text-default);
+  font-size: var(--chanho-font-size-100);
+  font-weight: var(--chanho-font-weight-semibold);
+}
+.macro-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-75);
+}
+.macro-config-suggestions {
+  max-height: 192px;
+  margin: 0;
+  padding: var(--chanho-space-50);
+  overflow-y: auto;
+  border-radius: var(--chanho-radius-small);
+  box-shadow: inset 0 0 0 1px var(--chanho-color-border-default);
+  list-style: none;
+}
+.macro-config-suggestion {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--chanho-space-100);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--chanho-space-50) var(--chanho-space-100);
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: transparent;
+  color: var(--chanho-color-text-default);
+  font: inherit;
+  font-size: var(--chanho-font-size-100);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.macro-config-suggestion:hover {
+  background: var(--chanho-color-background-neutral-hovered);
+}
+.macro-config-suggestion-meta {
+  color: var(--chanho-color-text-subtlest);
+  font-size: var(--chanho-font-size-75);
+}
+.macro-config-latex textarea {
+  font-family: var(--chanho-font-family-mono);
+}
+.macro-config-preview {
+  min-height: 48px;
+  padding: var(--chanho-space-100);
+  overflow-x: auto;
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-subtle);
+}
+.macro-config-preview .markdown-body {
+  padding: 0;
+}
+.macro-config-preview .macro-block-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  color: var(--chanho-color-text-subtlest);
+  font-size: var(--chanho-font-size-75);
+}
+.macro-config-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--chanho-space-100);
+}
+.macro-config-hint {
+  color: var(--chanho-color-text-subtlest);
+  font-size: var(--chanho-font-size-75);
+}
+/* 상태 배지 — 보기 화면과 같은 Lozenge. 선택되면 선택 링 */
+.wiki-editor .ProseMirror .status-lozenge-view {
+  display: inline;
+}
+.status-lozenge-trigger {
+  display: inline-flex;
+  vertical-align: baseline;
+  border-radius: var(--chanho-radius-small);
+  cursor: pointer;
+  transition: box-shadow var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.status-lozenge-trigger:hover {
+  box-shadow: 0 0 0 1px var(--chanho-color-border-default);
+}
+.wiki-editor .ProseMirror .status-lozenge-view.is-selected .status-lozenge-trigger {
+  box-shadow: 0 0 0 2px var(--chanho-color-border-selected);
+}
+.status-config {
+  width: 288px;
+}
+.status-config-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-150);
+}
+/* 견본 24×24·radius 6px·슬롯 32px(05 §3) */
+.status-config-swatches {
+  display: flex;
+  gap: var(--chanho-space-100);
+}
+.status-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--chanho-radius-medium);
+  color: var(--chanho-color-text-inverse);
+  cursor: pointer;
+  transition: transform var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.status-swatch:hover {
+  transform: scale(1.08);
+}
+.status-swatch[data-appearance="neutral"] { background: var(--chanho-color-background-neutral-bold); }
+.status-swatch[data-appearance="info"] { background: var(--chanho-color-background-info); }
+.status-swatch[data-appearance="success"] { background: var(--chanho-color-background-success); }
+.status-swatch[data-appearance="warning"] { background: var(--chanho-color-background-warning); color: var(--chanho-color-text-default); }
+.status-swatch[data-appearance="danger"] { background: var(--chanho-color-background-danger); }
+.status-config-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--chanho-space-75);
+  padding-top: var(--chanho-space-100);
+  border-top: 1px solid var(--chanho-color-border-default);
+}
+.status-preset {
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  border-radius: var(--chanho-radius-small);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.status-preset:hover {
+  background: var(--chanho-color-background-neutral-hovered);
+}
+/* 패널 플로팅 툴바 — 표 툴바와 같은 표면, 버튼은 매크로 툴바와 같은 32px */
+.panel-toolbar {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--chanho-space-50);
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-surface-overlay);
+  box-shadow: var(--chanho-shadow-overlay);
+  --wiki-popover-from-y: 4px;
+  animation: wiki-popover-in var(--chanho-motion-duration-base) var(--chanho-motion-easing-enter);
+}
+.panel-toolbar-btn[aria-pressed="true"] {
+  background: var(--chanho-color-background-selected);
+  color: var(--chanho-color-text-selected);
+}
+@media (prefers-reduced-motion: reduce) {
+  .wiki-editor .ProseMirror .macro-block,
+  .wiki-editor .ProseMirror .macro-block-label,
+  .status-swatch {
+    transition: none;
+  }
+  .status-swatch:hover {
+    transform: none;
+  }
 }

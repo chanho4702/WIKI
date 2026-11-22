@@ -16,6 +16,18 @@
 - 코드 하이라이팅은 에디터(CodeBlockLowlight/lowlight common)와 보기(rehype-highlight)가
   같은 `hljs-*` 클래스·자동 감지 끔 정책을 공유한다 — 한쪽만 바꾸지 않는다.
 
+## 라이브 매크로·상태 노드 (WIKI-1)
+
+- `extensions/macroBlock.ts`(블록 atom)·`statusLozenge.ts`(인라인 atom)는 기존 지시자 한 줄을 노드로 승격만 한다 —
+  저장 문법을 바꾸지 않는다. 원문이 이스케이프형이면 `escaped` 속성으로 기억해 그대로 되쓰고, 사용자가 고친 노드만 표준형으로 쓴다.
+- **목록 항목 안에서는 매크로 블록을 만들지 않는다**(listItem 첫 자식은 문단이어야 해서 목록이 쪼개진다 — 리뷰 C1).
+  알 수 없는 속성·appearance·앞자리 0 숫자 등 형식이 어긋나면 매칭하지 않아 문단으로 남긴다(유실 금지).
+- 편집기별 상태(삽입 차단·팝오버 열기 요청)는 확장 storage가 아니라 editor 키 WeakMap에 둔다 — tiptap v2 storage는
+  헤드리스 변환기를 포함한 모든 에디터가 공유해 상태가 샌다(실측).
+- 공동 편집: awareness `editorSchema`(collaboration/session.ts `EDITOR_SCHEMA_VERSION`)로 옛 번들 참여자를 감지하면 배너를 띄우고
+  매크로·상태 삽입 항목을 숨긴다(옛 y-prosemirror가 모르는 노드를 공유 문서에서 지운다). **스키마에 새 노드를 더하면 이 버전을 올린다.**
+  collaboration-service가 이 필드만 통과시킨다. `tocDecoration.ts`는 옛 Yjs 방에 남은 `::toc` 텍스트 문단용 폴백이다.
+
 ## [[위키링크]]
 
 - 패턴 정규식의 단일 원천은 `../lib/wikiLinks.ts`의 `WIKI_LINK_SOURCE` — 새 정규식을 만들지 말 것.

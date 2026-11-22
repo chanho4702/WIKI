@@ -3,7 +3,7 @@ import { posToDOMRect } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
 import { Bold, Italic, Strikethrough, Code, Link, Palette } from "lucide-react";
 import { TextColorPalette } from "./ColorPalette";
-import { promptSetLink } from "../lib/linkCommand";
+import { openLinkEditor } from "../lib/linkCommand";
 
 /** 버튼 행 — 위치 계산과 분리해 jsdom에서 단독 테스트 가능하게 한다(좌표 계산 없이 버튼 동작만 검증) */
 export function ToolbarButtons({ editor }: { editor: Editor }) {
@@ -33,7 +33,7 @@ export function ToolbarButtons({ editor }: { editor: Editor }) {
       {btn("기울임", <Italic size={16} aria-hidden />, editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run())}
       {btn("취소선", <Strikethrough size={16} aria-hidden />, editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run())}
       {btn("코드", <Code size={16} aria-hidden />, editor.isActive("code"), () => editor.chain().focus().toggleCode().run())}
-      {btn("링크", <Link size={16} aria-hidden />, editor.isActive("link"), () => promptSetLink(editor))}
+      {btn("링크", <Link size={16} aria-hidden />, editor.isActive("link"), () => openLinkEditor(editor))}
       {btn(
         "글자 색상",
         <Palette size={16} aria-hidden />,

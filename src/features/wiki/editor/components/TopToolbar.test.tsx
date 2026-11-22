@@ -5,6 +5,8 @@ import { Editor } from "@tiptap/core";
 import { buildBaseExtensions } from "../extensions/base";
 import { parseMarkdown, serializeMarkdown } from "../markdown";
 import { TopToolbar } from "./TopToolbar";
+import { LinkEditHost } from "./LinkEditPopover";
+import { InlinePromptHost } from "./InlinePromptPopover";
 import { chooseOption } from "../../../../app/selectTestUtils";
 
 describe("TopToolbar", () => {
@@ -42,38 +44,88 @@ describe("TopToolbar", () => {
     editor.destroy();
   });
 
-  // W7 T2 — BubbleToolbar.test.tsx("링크 버튼은 URL을 물어 링크를 건다")와 동일 패턴
-  it("링크 버튼은 URL을 물어 선택 텍스트에 링크를 건다", async () => {
+  // WIKI-1 B2 — BubbleToolbar.test.tsx와 같은 패턴. window.prompt 대신 인라인 링크 팝오버가 URL을 받는다.
+  it("링크 버튼은 링크 팝오버로 URL을 받아 선택 텍스트에 링크를 건다", async () => {
     const user = userEvent.setup();
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("https://example.com");
+    const promptSpy = vi.spyOn(window, "prompt");
     const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });
     editor.commands.selectAll();
-    render(<TopToolbar editor={editor} />);
+    render(
+      <>
+        <TopToolbar editor={editor} />
+        <LinkEditHost editor={editor} spaceId="sp1" />
+      </>,
+    );
     await user.click(screen.getByRole("button", { name: "링크" }));
+    const dialog = screen.getByRole("form", { name: "링크" });
+    await user.type(within(dialog).getByRole("combobox", { name: "URL 또는 문서 검색" }), "example.com");
+    await user.keyboard("{Enter}");
+    // 스킴 없는 도메인은 https://를 붙여 건다
     expect(serializeMarkdown(editor.getJSON()).trim()).toBe("[본문](https://example.com)");
+    expect(promptSpy).not.toHaveBeenCalled();
     promptSpy.mockRestore();
     editor.destroy();
   });
 
-  it("이미지 버튼은 URL을 물어 이미지 노드를 삽입한다", async () => {
+  it("이미지 버튼은 입력 팝오버로 URL을 받아 이미지 노드를 삽입한다", async () => {
     const user = userEvent.setup();
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("https://example.com/a.png");
+    const promptSpy = vi.spyOn(window, "prompt");
     const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("") });
-    render(<TopToolbar editor={editor} />);
+    render(
+      <>
+        <TopToolbar editor={editor} />
+        <InlinePromptHost editor={editor} />
+      </>,
+    );
     await user.click(screen.getByRole("button", { name: "이미지" }));
+    const dialog = screen.getByRole("form", { name: "이미지 URL" });
+    await user.type(within(dialog).getByRole("textbox", { name: "이미지 URL" }), "https://example.com/a.png");
+    await user.click(within(dialog).getByRole("button", { name: "삽입" }));
     expect(serializeMarkdown(editor.getJSON()).trim()).toBe("![](https://example.com/a.png)");
+    expect(screen.queryByRole("form", { name: "이미지 URL" })).not.toBeInTheDocument();
+    expect(promptSpy).not.toHaveBeenCalled();
     promptSpy.mockRestore();
     editor.destroy();
   });
 
-  it("이미지 버튼에서 URL 프롬프트를 취소하면(null) 아무것도 삽입되지 않는다", async () => {
+  it("이미지 URL 입력을 취소하면(취소 버튼·Esc) 아무것도 삽입되지 않는다", async () => {
     const user = userEvent.setup();
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue(null);
     const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });
-    render(<TopToolbar editor={editor} />);
+    render(
+      <>
+        <TopToolbar editor={editor} />
+        <InlinePromptHost editor={editor} />
+      </>,
+    );
     await user.click(screen.getByRole("button", { name: "이미지" }));
+    await user.type(screen.getByRole("textbox", { name: "이미지 URL" }), "https://example.com/a.png");
+    await user.click(screen.getByRole("button", { name: "취소" }));
+    expect(screen.queryByRole("form", { name: "이미지 URL" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "이미지" }));
+    await user.type(screen.getByRole("textbox", { name: "이미지 URL" }), "https://example.com/b.png");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("form", { name: "이미지 URL" })).not.toBeInTheDocument();
     expect(serializeMarkdown(editor.getJSON()).trim()).toBe("본문");
-    promptSpy.mockRestore();
+    editor.destroy();
+  });
+
+  it("이미지 URL이 http(s)가 아니면 넣지 않고 필드 아래에 안내한다", async () => {
+    const user = userEvent.setup();
+    const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });
+    render(
+      <>
+        <TopToolbar editor={editor} />
+        <InlinePromptHost editor={editor} />
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: "이미지" }));
+    const field = screen.getByRole("textbox", { name: "이미지 URL" });
+    await user.type(field, "javascript:alert(1)");
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("http:// 또는 https:// 주소를 입력하세요.")).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(serializeMarkdown(editor.getJSON()).trim()).toBe("본문");
     editor.destroy();
   });
 

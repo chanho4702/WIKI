@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SLASH_ITEMS, SlashMenu, filterInsertMenuItems, filterSlashItems, isInsideOpenWikiLink } from "./slashMenu";
-import type { SlashItem } from "./slashMenu";
+import {
+  ALM_ISSUE_KEY_ERROR,
+  SLASH_ITEMS,
+  SlashMenu,
+  buildSlashMenuEntries,
+  filterInsertMenuItems,
+  filterSlashItems,
+  isInsideOpenWikiLink,
+  submitAlmIssueKey,
+} from "./slashMenu";
+import { registerInlinePromptHost, type InlinePromptRequest } from "../components/InlinePromptPopover";
+import type { SlashItem, SlashMenuState } from "./slashMenu";
+import { loadSlashRecents } from "../../lib/slashRecents";
 import { parseMarkdown, serializeMarkdown } from "../markdown";
 import { Editor } from "@tiptap/core";
 import { buildBaseExtensions } from "./base";
@@ -249,38 +260,216 @@ describe("슬래시 메뉴 — ALM 이슈", () => {
     expect(filterInsertMenuItems("이슈").map((i) => i.id)).not.toContain("almIssue");
   });
 
-  it("키를 받아 정규 주소 링크를 넣는다 — 소문자도 대문자로", () => {
-    vi.spyOn(window, "prompt").mockReturnValue(" plat-12 ");
+  /** run(editor)이 연 입력 팝오버 요청을 붙잡는다(WIKI-1 B2 — window.prompt 대체). */
+  function captureInlinePrompt(editor: Editor) {
+    const requests: InlinePromptRequest[] = [];
+    const unregister = registerInlinePromptHost(editor, (request) => requests.push(request));
+    return { requests, unregister };
+  }
+
+  it("키를 입력 팝오버로 받아 정규 주소 링크를 넣는다 — 소문자도 대문자로", () => {
+    const promptSpy = vi.spyOn(window, "prompt");
     const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("관련:") });
     editor.commands.setTextSelection(editor.state.doc.content.size);
+    const { requests } = captureInlinePrompt(editor);
 
     SLASH_ITEMS.find((i) => i.id === "almIssue")!.run(editor);
 
+    expect(requests).toHaveLength(1);
+    expect(requests[0].label).toBe("ALM 이슈 키");
+    expect(requests[0].onSubmit(" plat-12 ")).toBeNull();
     expect(serializeMarkdown(editor.getJSON()).trim()).toBe("관련:[PLAT-12](/alm/browse/PLAT-12)");
+    expect(promptSpy).not.toHaveBeenCalled();
     editor.destroy();
   });
 
-  it("형식이 틀린 키는 넣지 않고 안내한다", () => {
-    vi.spyOn(window, "prompt").mockReturnValue("PLAT12");
+  it("형식이 틀린 키는 넣지 않고 필드 아래 안내 문구를 돌려준다(alert 없음)", () => {
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });
+    const { requests } = captureInlinePrompt(editor);
 
     SLASH_ITEMS.find((i) => i.id === "almIssue")!.run(editor);
 
-    expect(serializeMarkdown(editor.getJSON()).trim()).toBe("본문");
-    expect(alert).toHaveBeenCalledWith(expect.stringContaining("이슈 키 형식이 아닙니다"));
-    editor.destroy();
-  });
-
-  it("입력을 취소하면 아무것도 하지 않는다", () => {
-    vi.spyOn(window, "prompt").mockReturnValue(null);
-    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
-    const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });
-
-    SLASH_ITEMS.find((i) => i.id === "almIssue")!.run(editor);
-
+    expect(requests[0].onSubmit("PLAT12")).toEqual(expect.stringContaining("이슈 키 형식이 아닙니다"));
     expect(serializeMarkdown(editor.getJSON()).trim()).toBe("본문");
     expect(alert).not.toHaveBeenCalled();
     editor.destroy();
+  });
+
+  it("입력을 취소하면(제출 없이 닫힘) 아무것도 하지 않는다", () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });
+    const { requests, unregister } = captureInlinePrompt(editor);
+
+    SLASH_ITEMS.find((i) => i.id === "almIssue")!.run(editor);
+    unregister();
+
+    expect(requests).toHaveLength(1);
+    expect(serializeMarkdown(editor.getJSON()).trim()).toBe("본문");
+    expect(alert).not.toHaveBeenCalled();
+    editor.destroy();
+  });
+
+  it("submitAlmIssueKey — 성공은 null, 실패는 안내 문구", () => {
+    const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("") });
+    expect(submitAlmIssueKey(editor, "abc")).toBe(ALM_ISSUE_KEY_ERROR);
+    expect(submitAlmIssueKey(editor, "ALM-7")).toBeNull();
+    expect(serializeMarkdown(editor.getJSON()).trim()).toBe("[ALM-7](/alm/browse/ALM-7)");
+    editor.destroy();
+  });
+});
+
+/** WIKI-1 B1 — 별칭·초성·공백 검색, 그룹·최근 사용, 닫힘 규칙, 키보드 순회 */
+describe("슬래시 메뉴 — 검색·그룹·닫힘 규칙(WIKI-1 B1)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("한·영 별칭으로 찾는다 — toc·table·h1·체크·코드·status", () => {
+    expect(filterSlashItems("toc").map((i) => i.id)).toEqual(["toc"]);
+    expect(filterSlashItems("table")[0].id).toBe("table");
+    expect(filterSlashItems("h1")[0].id).toBe("h1");
+    expect(filterSlashItems("체크")[0].id).toBe("task");
+    expect(filterSlashItems("코드")[0].id).toBe("code");
+    expect(filterSlashItems("STATUS")[0].id).toBe("status");
+  });
+
+  it("초성으로 찾는다 — ㅁㅊ → 목차", () => {
+    expect(filterSlashItems("ㅁㅊ").map((i) => i.id)).toContain("toc");
+  });
+
+  it("공백이 든 검색어도 찾는다 — 공백 유무와 무관", () => {
+    expect(filterSlashItems("속성 보고서").map((i) => i.id)).toEqual(["propertiesReport"]);
+    expect(filterSlashItems("속성보고서").map((i) => i.id)).toEqual(["propertiesReport"]);
+    expect(filterSlashItems("최근 업데이트")[0].id).toBe("recentlyUpdated");
+  });
+
+  it("빈 검색어는 그룹 순으로 헤더를 달고, 최근 사용(최대 5)을 맨 위에 둔다", () => {
+    const plain = buildSlashMenuEntries("");
+    expect(plain[0]).toEqual({ item: expect.objectContaining({ id: "h1" }), group: "기본 서식" });
+    const groupsInOrder = [...new Set(plain.map((e) => e.group))];
+    expect(groupsInOrder).toEqual(["기본 서식", "목록", "패널·강조", "레이아웃", "미디어", "매크로"]);
+
+    const recents = buildSlashMenuEntries("", { recents: ["table", "toc", "없는항목"] });
+    expect(recents.slice(0, 2).map((e) => [e.item.id, e.group])).toEqual([
+      ["table", "최근 사용"],
+      ["toc", "최근 사용"],
+    ]);
+  });
+
+  it("검색어가 있으면 그룹 없는 평면 목록이고, 같은 정도로 맞으면 최근 사용이 위로 온다", () => {
+    const entries = buildSlashMenuEntries("제목", { recents: ["h3"] });
+    expect(entries.every((e) => e.group === undefined)).toBe(true);
+    expect(entries.map((e) => e.item.id)).toEqual(["h3", "h1", "h2"]);
+  });
+
+  async function mountWithSlashMenu() {
+    let latest: SlashMenuState | null = null;
+    const editor = new Editor({
+      extensions: [
+        ...buildBaseExtensions(),
+        SlashMenu.configure({ onStateChange: (state) => { latest = state; } }),
+      ],
+      content: parseMarkdown(""),
+    });
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const type = async (text: string) => {
+      // 문자열 insertContent는 HTML로 해석돼 공백 하나가 접힌다 — 텍스트 노드로 넣는다
+      editor.commands.insertContent({ type: "text", text });
+      await flush();
+    };
+    const key = (k: string) => {
+      const event = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      editor.view.dom.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    return { editor, type, key, flush, state: () => latest };
+  }
+
+  it("결과 0건이면 빈 목록 상태(결과 없음)를 보내고, 그 상태에서 공백을 치면 닫는다", async () => {
+    const m = await mountWithSlashMenu();
+    await m.type("/");
+    expect(m.state()?.items.length).toBeGreaterThan(0);
+    await m.type("zzqq");
+    expect(m.state()).not.toBeNull();
+    expect(m.state()!.items).toEqual([]);
+    await m.type(" ");
+    expect(m.state()).toBeNull();
+    m.editor.destroy();
+  });
+
+  it("결과가 있는 동안에는 공백을 쳐도 열려 있다 — '/속성 보고서'", async () => {
+    const m = await mountWithSlashMenu();
+    await m.type("/속성 ");
+    expect(m.state()).not.toBeNull();
+    await m.type("보고서");
+    expect(m.state()!.items.map((i) => i.id)).toEqual(["propertiesReport"]);
+    m.editor.destroy();
+  });
+
+  it("'/ '처럼 슬래시 바로 뒤 공백이면 메뉴를 열지 않는다", async () => {
+    const m = await mountWithSlashMenu();
+    await m.type("/ ");
+    expect(m.state()).toBeNull();
+    m.editor.destroy();
+  });
+
+  it("Esc로 닫으면 같은 '/'에서 이어 쳐도 다시 열리지 않는다", async () => {
+    const m = await mountWithSlashMenu();
+    await m.type("/제");
+    expect(m.state()).not.toBeNull();
+    expect(m.key("Escape")).toBe(true);
+    expect(m.state()).toBeNull();
+    await m.type("목");
+    expect(m.state()).toBeNull();
+    m.editor.destroy();
+  });
+
+  it("Home/End/PageDown·화살표·Tab/Shift+Tab으로 하이라이트를 옮기고, Enter로 고른다", async () => {
+    const m = await mountWithSlashMenu();
+    await m.type("/");
+    const count = m.state()!.items.length;
+    m.key("End");
+    expect(m.state()!.highlight).toBe(count - 1);
+    m.key("Home");
+    expect(m.state()!.highlight).toBe(0);
+    m.key("PageDown");
+    expect(m.state()!.highlight).toBe(5);
+    m.key("ArrowUp");
+    expect(m.state()!.highlight).toBe(4);
+    // Tab/Shift+Tab = ↓/↑(컨플루언스) — 고르지 않고 이동만 한다
+    expect(m.key("Tab")).toBe(true);
+    expect(m.state()!.highlight).toBe(5);
+    const shiftTab = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+    m.editor.view.dom.dispatchEvent(shiftTab);
+    expect(m.state()!.highlight).toBe(4);
+    m.state()!.setHighlight(1);
+    expect(m.state()!.highlight).toBe(1);
+    const picked = m.state()!.items[1];
+    expect(m.key("Enter")).toBe(true);
+    expect(picked.id).toBe("h2");
+    expect(m.editor.isActive("heading", { level: 2 })).toBe(true);
+    // 고른 항목은 최근 사용에 남는다
+    expect(buildSlashMenuEntries("", { recents: loadSlashRecents() })[0].item.id).toBe("h2");
+    m.editor.destroy();
+  });
+
+  it("전각 '／'로도 열리고, 단어에 붙은 'abc/'에서는 열리지 않는다", async () => {
+    const m = await mountWithSlashMenu();
+    await m.type("／");
+    expect(m.state()?.items.length).toBeGreaterThan(0);
+    m.key("Escape");
+    await m.type(" abc/");
+    expect(m.state()).toBeNull();
+    m.editor.destroy();
+  });
+
+  it("IME 조합 중 Enter(keyCode 229)는 항목을 고르지 않는다", async () => {
+    const m = await mountWithSlashMenu();
+    await m.type("/");
+    const composing = new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true });
+    m.editor.view.dom.dispatchEvent(composing);
+    // 메뉴가 Enter를 먹지 않았다 — 첫 행(제목 1)이 적용되지도, 최근 사용에 남지도 않는다
+    expect(m.editor.isActive("heading")).toBe(false);
+    expect(loadSlashRecents()).toEqual([]);
+    m.editor.destroy();
   });
 });

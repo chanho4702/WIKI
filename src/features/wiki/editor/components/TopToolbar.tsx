@@ -1,6 +1,6 @@
-import { useEffect, useReducer, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
-import { Select, type SelectOption } from "@chanho/react";
+import { Select, Tooltip, type SelectOption } from "@chanho/react";
 import {
   Undo2,
   Redo2,
@@ -22,15 +22,15 @@ import {
   Heading2,
   Heading3,
 } from "lucide-react";
-import { SLASH_ITEMS } from "../extensions/slashMenu";
-import { promptSetLink } from "../lib/linkCommand";
+import { promptImageUrl } from "../extensions/slashMenu";
+import { openLinkEditor } from "../lib/linkCommand";
 import { useControlledOpenState } from "../../lib/controlledOpenState";
 import { InsertMenu } from "./InsertMenu";
 import { EmojiPicker } from "./EmojiPicker";
 import { TextColorControl } from "./ColorPalette";
 
-/** 슬래시 메뉴 이미지 항목의 run을 그대로 재사용 — URL 프롬프트/삽입 로직을 이중 정의하지 않는다 */
-const insertImage = SLASH_ITEMS.find((i) => i.id === "image")!.run;
+/** 슬래시 메뉴 "이미지 (URL)"과 같은 입력 팝오버 — URL 입력/삽입 로직을 이중 정의하지 않는다 */
+const insertImage = promptImageUrl;
 
 /** 블록 타입 — 값은 아이콘+텍스트(목록·트리거 양쪽에 같은 아이콘) */
 const BLOCK_OPTIONS: SelectOption[] = [
@@ -59,7 +59,7 @@ export interface TopToolbarProps {
    */
   emojiPickerOpen?: boolean;
   onEmojiPickerOpenChange?: (open: boolean) => void;
-  /** 파일 선택 이미지 업로드. 없으면 기존 URL 프롬프트로 폴백한다(단독 사용/테스트 호환). */
+  /** 파일 선택 이미지 업로드. 없으면 이미지 URL 입력 팝오버로 폴백한다(단독 사용/테스트 호환). */
   onUploadImage?: () => void;
 }
 
@@ -99,32 +99,44 @@ export function TopToolbar({ editor, emojiPickerOpen, onEmojiPickerOpenChange, o
     });
   };
 
+  // 스크롤해 툴바가 상단에 붙었을 때만 아래 그림자를 그린다(WIKI-1 B3) — 맨 위에서는 구분선만.
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const scroller = toolbarRef.current?.closest<HTMLElement>(".wiki-content");
+    const target: HTMLElement | Window = scroller ?? window;
+    const onScroll = () => setStuck((scroller ? scroller.scrollTop : window.scrollY) > 0);
+    onScroll();
+    target.addEventListener("scroll", onScroll, { passive: true });
+    return () => target.removeEventListener("scroll", onScroll);
+  }, []);
+
   // 아이콘 버튼 — 접근 가능한 이름은 aria-label(한국어)로 고정하고, 렌더되는 lucide 아이콘은
-  // aria-hidden으로 접근성 트리에서 뺀다(이름 계산에 아이콘 SVG가 섞이지 않게). title은 마우스
-  // 호버 시 네이티브 툴팁으로 aria-label과 동일 문구를 보여준다.
-  const btn = (label: string, icon: ReactNode, onClick: () => void, active = false, disabled = false) => (
-    <button
-      key={label}
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      disabled={disabled}
-      className={active ? "is-active" : undefined}
-      // 마우스다운에서 preventDefault — 클릭 시점에 에디터 선택 영역이 blur로 풀리지 않게 한다
-      onMouseDown={(e) => {
-        e.preventDefault();
-        onClick();
-      }}
-    >
-      {icon}
-    </button>
+  // aria-hidden으로 접근성 트리에서 뺀다(이름 계산에 아이콘 SVG가 섞이지 않게). 호버 툴팁은 DS Tooltip
+  // (네이티브 title은 지연이 길고 다크 모드를 따르지 않는다). 단축키가 있으면 툴팁에 함께 적는다.
+  const btn = (label: string, icon: ReactNode, onClick: () => void, active = false, disabled = false, shortcut?: string) => (
+    <Tooltip key={label} content={shortcut ? `${label} (${shortcut})` : label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        disabled={disabled}
+        className={active ? "is-active" : undefined}
+        // 마우스다운에서 preventDefault — 클릭 시점에 에디터 선택 영역이 blur로 풀리지 않게 한다
+        onMouseDown={(e) => {
+          e.preventDefault();
+          onClick();
+        }}
+      >
+        {icon}
+      </button>
+    </Tooltip>
   );
 
   return (
-    <div className="top-toolbar" role="toolbar" aria-label="편집 도구">
-      {btn("실행 취소", <Undo2 size={16} aria-hidden />, () => editor.chain().focus().undo().run(), false, !editor.can().undo())}
-      {btn("다시 실행", <Redo2 size={16} aria-hidden />, () => editor.chain().focus().redo().run(), false, !editor.can().redo())}
+    <div ref={toolbarRef} className={`top-toolbar${stuck ? " is-stuck" : ""}`} role="toolbar" aria-label="편집 도구">
+      {btn("실행 취소", <Undo2 size={16} aria-hidden />, () => editor.chain().focus().undo().run(), false, !editor.can().undo(), "Ctrl+Z")}
+      {btn("다시 실행", <Redo2 size={16} aria-hidden />, () => editor.chain().focus().redo().run(), false, !editor.can().redo(), "Ctrl+Shift+Z")}
       <span className="top-toolbar-divider" />
       {/* 라벨은 스크린리더용 — 컨플 툴바처럼 화면에는 트리거만 보인다(CSS에서 감춤) */}
       <Select
@@ -136,8 +148,8 @@ export function TopToolbar({ editor, emojiPickerOpen, onEmojiPickerOpenChange, o
         onValueChange={setBlock}
       />
       <span className="top-toolbar-divider" />
-      {btn("굵게", <Bold size={16} aria-hidden />, () => editor.chain().focus().toggleBold().run(), editor.isActive("bold"))}
-      {btn("기울임", <Italic size={16} aria-hidden />, () => editor.chain().focus().toggleItalic().run(), editor.isActive("italic"))}
+      {btn("굵게", <Bold size={16} aria-hidden />, () => editor.chain().focus().toggleBold().run(), editor.isActive("bold"), false, "Ctrl+B")}
+      {btn("기울임", <Italic size={16} aria-hidden />, () => editor.chain().focus().toggleItalic().run(), editor.isActive("italic"), false, "Ctrl+I")}
       {btn("취소선", <Strikethrough size={16} aria-hidden />, () => editor.chain().focus().toggleStrike().run(), editor.isActive("strike"))}
       {btn("코드", <Code size={16} aria-hidden />, () => editor.chain().focus().toggleCode().run(), editor.isActive("code"))}
       {/* 글자 색상 — 최근 색 원클릭 + 팔레트 드롭다운(컨플식 스플릿) */}
@@ -152,7 +164,7 @@ export function TopToolbar({ editor, emojiPickerOpen, onEmojiPickerOpenChange, o
       {btn("구분선", <Minus size={16} aria-hidden />, () => editor.chain().focus().setHorizontalRule().run())}
       {btn("표", <Table size={16} aria-hidden />, () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
       <span className="top-toolbar-divider" />
-      {btn("링크", <Link size={16} aria-hidden />, () => promptSetLink(editor), editor.isActive("link"))}
+      {btn("링크", <Link size={16} aria-hidden />, () => openLinkEditor(editor), editor.isActive("link"), false, "Ctrl+K")}
       {btn("이미지", <Image size={16} aria-hidden />, () => onUploadImage ? onUploadImage() : insertImage(editor))}
       <span className="top-toolbar-divider" />
       <EmojiPicker editor={editor} open={emojiOpen} onOpenChange={setEmojiOpen} />

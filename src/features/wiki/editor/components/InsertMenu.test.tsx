@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor } from "@tiptap/core";
@@ -7,6 +7,9 @@ import { parseMarkdown, serializeMarkdown } from "../markdown";
 import { InsertMenu } from "./InsertMenu";
 
 describe("InsertMenu — 요소 브라우저", () => {
+  // 항목을 고르면 "최근 사용"에 남아 다음 테스트의 빈 검색어 목록 맨 위에 같은 이름 행이 하나 더 생긴다 — 테스트마다 비운다
+  beforeEach(() => localStorage.clear());
+
   it("+ 버튼을 누르면 팝오버가 열리고 필터 입력에 포커스된다", async () => {
     const user = userEvent.setup();
     const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });

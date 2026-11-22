@@ -52,23 +52,6 @@ describe("alertDecoration — 편집 중 GitHub-style Alerts 라이브 프리뷰
     editor.destroy();
   });
 
-  it("커서가 패널 안이면 타입 스위처가 뜨고, 클릭하면 마커가 치환된다", () => {
-    const { editor, el } = mount("> [!NOTE] 내용");
-    // 초기 선택도 첫 텍스트블록(패널 안)이라 스위처가 이미 떠 있다
-    editor.chain().focus().setTextSelection(12).run(); // "내용" 안쪽
-    const switcher = el.querySelector(".md-alert-switcher");
-    expect(switcher).not.toBeNull();
-    const buttons = switcher!.querySelectorAll("button.md-alert-switch");
-    expect(buttons.length).toBe(5);
-    expect(switcher!.querySelector('[aria-label="정보 패널로 전환"]')?.getAttribute("aria-pressed")).toBe("true");
-
-    const tipBtn = switcher!.querySelector('[aria-label="성공 패널로 전환"]') as HTMLElement;
-    tipBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    expect(el.querySelector("blockquote")?.textContent).toBe("[!TIP] 내용");
-    expect(el.querySelector("blockquote")).toHaveClass("md-alert-tip");
-    editor.destroy();
-  });
-
   it("문서가 바뀌면 데코레이션도 재계산된다 — 마커 삭제 시 md-alert 클래스가 사라진다", () => {
     const { editor, el } = mount("> [!NOTE] 내용");
     expect(el.querySelector("blockquote")).toHaveClass("md-alert");

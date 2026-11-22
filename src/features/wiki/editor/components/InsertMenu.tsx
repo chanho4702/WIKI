@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { Plus } from "lucide-react";
-import { filterInsertMenuItems, type SlashItem } from "../extensions/slashMenu";
+import { Plus, Search } from "lucide-react";
+import { Tooltip } from "@chanho/react";
+import { buildSlashMenuEntries, isSlashItemAvailable, type SlashItem } from "../extensions/slashMenu";
 import { useDismissablePopover } from "../../lib/useDismissablePopover";
+import { loadSlashRecents, recordSlashRecent } from "../../lib/slashRecents";
+import { SuggestionRows } from "./SuggestionPopup";
 
 /**
  * 요소 브라우저(컨플루언스 "삽입" 메뉴 스타일) — TopToolbar 끝의 + 버튼을 누르면 SLASH_ITEMS를
@@ -35,8 +38,14 @@ export function InsertMenu({ editor, onOpenEmoji, onUploadImage }: InsertMenuPro
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // 라벨뿐 아니라 설명도 검색한다(W7 T2) — 슬래시 메뉴는 filterSlashItems(라벨 전용)를 그대로 쓴다.
-  const items = filterInsertMenuItems(query);
+  // 슬래시 메뉴와 같은 행·그룹(WIKI-1 B1) — 빈 검색어면 최근 사용 + 그룹, 검색어가 있으면 관련도 순.
+  // 요소 브라우저는 설명도 검색한다(W7 T2) — 마우스로 둘러보는 UI라 발견성이 우선이다.
+  // editor를 넘겨 매크로 삽입이 막힌 동안(이전 스키마 공동 편집 참여자, WIKI-1)에는 그 항목을 숨긴다
+  const entries = open
+    ? buildSlashMenuEntries(query, { recents: loadSlashRecents(), withDescription: true, editor })
+    : [];
+  const items = entries.map((e) => e.item);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -55,8 +64,19 @@ export function InsertMenu({ editor, onOpenEmoji, onUploadImage }: InsertMenuPro
   // (contenteditable)을 클릭했을 때 그 대상이 정상적으로 포커스/캐럿을 받아야 하기 때문이다.
   useDismissablePopover({ containerRef, triggerRef, open, onClose: close });
 
+  // 키보드 순회가 스크롤을 따라가게(SuggestionPopup과 같은 규칙) — 그룹 첫 행이면 헤더까지 보이게 한다
+  useEffect(() => {
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-index="${highlight}"]`);
+    if (!row) return;
+    const section = row.closest<HTMLElement>(".editor-suggestion-section");
+    const target = section && section.querySelector("[data-index]") === row ? section : row;
+    target.scrollIntoView?.({ block: "nearest" });
+  }, [highlight]);
+
   const select = (item: SlashItem) => {
     close();
+    if (!isSlashItemAvailable(item, editor)) return;
+    recordSlashRecent(item.id);
     if (item.action === "openEmoji") {
       onOpenEmoji?.();
       return;
@@ -84,6 +104,20 @@ export function InsertMenu({ editor, onOpenEmoji, onUploadImage }: InsertMenuPro
       if (items.length) setHighlight((h) => (h - 1 + items.length) % items.length);
       return;
     }
+    if (e.key === "Home" || e.key === "End") {
+      // 검색어 안에서 캐럿을 옮기는 키이기도 하다 — 검색어가 비어 있을 때만 목록 이동으로 쓴다
+      if (query || !items.length) return;
+      e.preventDefault();
+      setHighlight(e.key === "Home" ? 0 : items.length - 1);
+      return;
+    }
+    if (e.key === "PageDown" || e.key === "PageUp") {
+      e.preventDefault();
+      if (items.length) {
+        setHighlight((h) => (e.key === "PageDown" ? Math.min(h + 5, items.length - 1) : Math.max(h - 5, 0)));
+      }
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       const item = items[highlight];
@@ -93,59 +127,52 @@ export function InsertMenu({ editor, onOpenEmoji, onUploadImage }: InsertMenuPro
 
   return (
     <div className="insert-menu" ref={containerRef}>
-      <button
-        type="button"
-        ref={triggerRef}
-        aria-label="요소 삽입"
-        title="요소 삽입"
-        aria-expanded={open}
-        className="insert-menu-trigger"
-        onClick={() => (open ? close() : setOpen(true))}
-      >
-        <Plus size={16} aria-hidden />
-      </button>
+      <Tooltip content="요소 삽입">
+        <button
+          type="button"
+          ref={triggerRef}
+          aria-label="요소 삽입"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          className="insert-menu-trigger"
+          onClick={() => (open ? close() : setOpen(true))}
+        >
+          <Plus size={16} aria-hidden />
+        </button>
+      </Tooltip>
       {open && (
         <div className="insert-menu-popover">
-          <input
-            ref={inputRef}
-            type="text"
-            className="insert-menu-filter"
-            placeholder="요소 검색"
-            aria-label="요소 검색"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setHighlight(0);
-            }}
-            onKeyDown={handleInputKeyDown}
-          />
-          <ul className="insert-menu-list" role="listbox" aria-label="요소 삽입 메뉴">
-            {items.map((item, i) => {
-              const descriptionId = `insert-menu-desc-${item.id}`;
-              return (
-                // li[role=option]과 안쪽 button 둘 다 subtree 텍스트(라벨+설명)로 이름이
-                // 계산되므로, 양쪽에 aria-label을 걸어 접근 가능한 이름을 라벨만으로 고정한다
-                // (그렇지 않으면 description 텍스트까지 섞여 getByRole name 매치가 깨진다).
-                // description은 button에 aria-describedby로 별도 연결해 스크린 리더가 읽어주게 한다.
-                <li key={item.id} role="option" aria-label={item.label} aria-selected={i === highlight}>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={item.label}
-                    aria-describedby={descriptionId}
-                    className={i === highlight ? "is-highlighted" : undefined}
-                    onMouseEnter={() => setHighlight(i)}
-                    onClick={() => select(item)}
-                  >
-                    <span className="insert-menu-item-label">{item.label}</span>
-                    <span id={descriptionId} className="insert-menu-item-description">
-                      {item.description}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-            {items.length === 0 && <li className="insert-menu-empty">일치하는 요소가 없습니다</li>}
+          {/* 검색창은 상단 고정, 목록만 스크롤한다 */}
+          <div className="insert-menu-search">
+            <Search size={14} aria-hidden className="insert-menu-search-icon" />
+            <input
+              ref={inputRef}
+              type="text"
+              className="insert-menu-filter"
+              placeholder="요소 검색"
+              aria-label="요소 검색"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setHighlight(0);
+              }}
+              onKeyDown={handleInputKeyDown}
+            />
+          </div>
+          <ul ref={listRef} className="insert-menu-list editor-suggestion-list" role="listbox" aria-label="요소 삽입 메뉴">
+            <SuggestionRows
+              items={items}
+              groups={entries.map((e) => e.group)}
+              highlight={highlight}
+              idPrefix="insert-menu"
+              onPick={(i) => select(items[i])}
+              onHover={setHighlight}
+            />
+            {items.length === 0 && (
+              <li className="editor-suggestion-empty" role="presentation">
+                <span className="editor-suggestion-empty-title">일치하는 요소가 없습니다</span>
+              </li>
+            )}
           </ul>
         </div>
       )}

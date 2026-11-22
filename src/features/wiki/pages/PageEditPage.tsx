@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useBlocker, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
-import { Button, ConfirmDialog, TextField, useToast } from "@chanho/react";
+import { Banner, Button, ConfirmDialog, TextField, Tooltip, useToast } from "@chanho/react";
+import { MessageSquare, MoveHorizontal } from "lucide-react";
 import {
   commitCollaborationDraft,
   createPage,
@@ -29,6 +30,23 @@ import {
 import { replaceCollaborativeTitle } from "../editor/collaboration/title";
 import { EmojiPicker } from "../editor/components/EmojiPicker";
 import { canCommitCollaborationDraft } from "../editor/collaboration/availability";
+
+interface ConfirmRequest {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  danger?: boolean;
+}
+
+/** 저장하지 않은 편집을 버리고 나가는 확인 — 닫기 버튼과 라우터 이탈 가드가 같은 문구를 쓴다 */
+const LEAVE_CONFIRM: ConfirmRequest = {
+  title: "저장하지 않은 변경이 있습니다",
+  description: "이 화면을 떠나면 저장하지 않은 편집 내용이 사라집니다.",
+  confirmLabel: "나가기",
+  cancelLabel: "계속 편집",
+  danger: true,
+};
 
 interface EditConflict {
   variant: EditConflictVariant;
@@ -92,6 +110,25 @@ export function PageEditPage() {
   const [editorGeneration, setEditorGeneration] = useState(0);
   // Task 18: 페이지 너비 토글 — 생성 화면(pageId 없음)은 항상 기본 폭, toggle은 무동작
   const { width, toggle: toggleWidth } = usePageWidth(pageId);
+
+  /**
+   * 확인 대화상자(WIKI-1 B2) — 브라우저 기본 window.confirm 대신 DS ConfirmDialog. 흐름을 끊지 않게
+   * Promise로 묻는다: `if (!(await askConfirm(...))) return;` 닫기·Esc·바깥 클릭은 거절로 본다.
+   */
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const confirmResolveRef = useRef<((ok: boolean) => void) | null>(null);
+  const askConfirm = (request: ConfirmRequest) =>
+    new Promise<boolean>((resolve) => {
+      confirmResolveRef.current?.(false);
+      confirmResolveRef.current = resolve;
+      setConfirmRequest(request);
+    });
+  const settleConfirm = (ok: boolean) => {
+    const resolve = confirmResolveRef.current;
+    confirmResolveRef.current = null;
+    setConfirmRequest(null);
+    resolve?.(ok);
+  };
 
   // 본문 수정 여부(상태) — dirtyRef만으로는 렌더가 갱신되지 않아 저장 상태 표시가 멈춘다.
   // 진실의 원천은 여전히 에디터의 isDirty()이고, 이건 표시 전용 미러다.
@@ -400,9 +437,12 @@ export function PageEditPage() {
   const reloadServerVersion = async () => {
     const serverPage = conflict?.serverPage;
     if (!serverPage) return;
-    if (!window.confirm(
-      "내 편집 내용을 버리고 서버에 저장된 최신 내용으로 다시 불러오시겠습니까?",
-    )) return;
+    if (!(await askConfirm({
+      title: "서버본으로 다시 불러올까요?",
+      description: "내 편집 내용을 버리고 서버에 저장된 최신 내용으로 다시 불러옵니다.",
+      confirmLabel: "다시 불러오기",
+      danger: true,
+    }))) return;
     const requestedPageId = pageId;
     await editorRef.current?.discardPendingUploads();
     if (currentPageIdRef.current !== requestedPageId) return;
@@ -421,9 +461,13 @@ export function PageEditPage() {
   /** 리셋된 공동 초안을 최신 페이지 버전 기준의 새 세션으로 다시 연다. 옛 Y.Doc 스냅샷은 쓰지 않는다. */
   const restartCollaboration = async () => {
     if (!pageId) return;
-    if (!window.confirm(
-      "이 탭의 편집 내용은 새 공동 문서에 합쳐지지 않습니다. 옮길 내용을 복사해 두었다면 서버 최신본 기준으로 공동 편집을 다시 시작하시겠습니까?",
-    )) return;
+    if (!(await askConfirm({
+      title: "공동 편집을 다시 시작할까요?",
+      description:
+        "이 탭의 편집 내용은 새 공동 문서에 합쳐지지 않습니다. 옮길 내용을 복사해 두었다면 서버 최신본 기준으로 공동 편집을 다시 시작하세요.",
+      confirmLabel: "다시 시작",
+      danger: true,
+    }))) return;
     const requestedPageId = pageId;
     const latest = await getPage(requestedPageId).catch(() => null);
     if (currentPageIdRef.current !== requestedPageId) return;
@@ -471,7 +515,7 @@ export function PageEditPage() {
 
   const handleCancel = async () => {
     // Task 5: dirty 이탈 가드
-    if (isDirty() && !window.confirm("저장하지 않은 변경이 있습니다. 나가시겠습니까?")) {
+    if (isDirty() && !(await askConfirm(LEAVE_CONFIRM))) {
       return;
     }
     await editorRef.current?.discardPendingUploads();
@@ -526,6 +570,8 @@ export function PageEditPage() {
           className={`edit-chrome-status${titleDirty || bodyDirty ? " edit-chrome-status--dirty" : ""}`}
           role="status"
         >
+          {/* 점 인디케이터(초록=저장됨/주황=미저장) — 색만으로 구분하지 않게 문구는 그대로 둔다 */}
+          <span className="edit-chrome-status-dot" aria-hidden="true" />
           {titleDirty || bodyDirty
             ? "저장되지 않은 변경"
             : isDraft
@@ -542,50 +588,71 @@ export function PageEditPage() {
         />
         <div className="edit-chrome-actions">
           {isEdit && pageId ? (
+            <Tooltip content={width === "full" ? "기본 너비로" : "전체 너비로"}>
+              <Button
+                size="small"
+                variant="subtle"
+                iconOnly
+                className="edit-chrome-width-toggle"
+                aria-label="전체 너비"
+                aria-pressed={width === "full"}
+                onClick={toggleWidth}
+              >
+                <MoveHorizontal size={16} aria-hidden />
+              </Button>
+            </Tooltip>
+          ) : null}
+          {/* 이미 게시된 문서를 고칠 때만 요약을 받는다 — 첫 게시는 비교 대상이 없다.
+            * 업데이트 버튼 바로 왼쪽에 붙여 "무엇을 저장하는지"와 저장 동작을 한 묶음으로 둔다. */}
+          <div className="edit-chrome-save-group">
+            {isEdit && !isDraft ? (
+              <div className="edit-chrome-change-note-wrap">
+                <MessageSquare size={14} aria-hidden className="edit-chrome-change-note-icon" />
+                <TextField
+                  className="edit-chrome-change-note"
+                  size="compact"
+                  label="변경 요약 (선택)"
+                  value={changeNote}
+                  onChange={(e) => setChangeNote(e.target.value)}
+                  placeholder="변경 요약(선택)"
+                  maxLength={500}
+                />
+              </div>
+            ) : null}
             <Button
-              size="small"
-              variant="subtle"
-              className="edit-chrome-width-toggle"
-              aria-label="전체 너비"
-              aria-pressed={width === "full"}
-              onClick={toggleWidth}
+              onClick={handleSave}
+              disabled={!title.trim() || imageUploading || !collaborationCommitReady}
+              loading={saving}
             >
-              {width === "full" ? "기본 너비" : "전체 너비"}
+              {isDraft ? "게시" : "업데이트"}
             </Button>
-          ) : null}
-          {/* 이미 게시된 문서를 고칠 때만 요약을 받는다 — 첫 게시는 비교 대상이 없다 */}
-          {isEdit && !isDraft ? (
-            <TextField
-              className="edit-chrome-change-note"
-              size="compact"
-              label="변경 요약 (선택)"
-              value={changeNote}
-              onChange={(e) => setChangeNote(e.target.value)}
-              placeholder="무엇을 왜 고쳤는지 한 줄"
-              maxLength={500}
-            />
-          ) : null}
-          <Button
-            onClick={handleSave}
-            disabled={!title.trim() || imageUploading || !collaborationCommitReady}
-            loading={saving}
-          >
-            {isDraft ? "게시" : "업데이트"}
-          </Button>
+          </div>
           <Button variant="subtle" onClick={() => void handleCancel()}>
             닫기
           </Button>
         </div>
       </div>
       <ConfirmDialog
+        open={confirmRequest !== null}
+        onOpenChange={(open) => {
+          if (!open) settleConfirm(false);
+        }}
+        title={confirmRequest?.title ?? ""}
+        description={confirmRequest?.description}
+        confirmLabel={confirmRequest?.confirmLabel}
+        cancelLabel={confirmRequest?.cancelLabel}
+        danger={confirmRequest?.danger}
+        onConfirm={() => settleConfirm(true)}
+      />
+      <ConfirmDialog
         open={blocker.state === "blocked"}
         onOpenChange={(open) => {
           if (!open && blocker.state === "blocked") blocker.reset();
         }}
-        title="저장하지 않은 변경이 있습니다"
-        description="이 화면을 떠나면 저장하지 않은 편집 내용이 사라집니다."
-        confirmLabel="나가기"
-        cancelLabel="계속 편집"
+        title={LEAVE_CONFIRM.title}
+        description={LEAVE_CONFIRM.description}
+        confirmLabel={LEAVE_CONFIRM.confirmLabel}
+        cancelLabel={LEAVE_CONFIRM.cancelLabel}
         danger
         onConfirm={() => {
           if (blocker.state !== "blocked") return;
@@ -656,9 +723,19 @@ export function PageEditPage() {
         <WikiEditor
           key={`${pageId ?? "new"}:${editorGeneration}:${collaborationRequired ? "shared" : "solo"}`}
           ref={editorRef}
+          blockMacroInsertion={collaboration.hasLegacySchemaPeer}
           contentHeader={
             /* 컨플 편집 화면(페이지편집.png): 툴바 줄은 전체 너비, 큰 제목은 그 아래 콘텐츠
              * 칼럼 맨 위에 온다 — 제목을 에디터의 콘텐츠 칼럼 안에 그린다. */
+            <>
+            {/* 같은 방에 이전 편집기(매크로·상태 노드를 모름) 참여자가 있다 — 그 편집기가 새 노드를 지울 수
+              * 있어 경고하고, 그동안 새 삽입은 편집기가 막는다(WIKI-1, 방 리셋 대신 감지). */}
+            {collaboration.hasLegacySchemaPeer ? (
+              <Banner variant="warning" className="collaboration-schema-banner">
+                다른 참여자가 이전 버전 편집기를 쓰고 있습니다. 모두 새로고침하기 전에는 매크로·상태를 추가하지
+                마세요 — 이전 편집기가 지울 수 있습니다.
+              </Banner>
+            ) : null}
             <div className="page-edit-title-row">
               <EmojiPicker
                 triggerLabel="페이지 이모지"
@@ -683,6 +760,7 @@ export function PageEditPage() {
                 aria-label="페이지 제목"
               />
             </div>
+            </>
           }
           initialMarkdown={initialBody}
           spaceId={spaceId}

@@ -401,3 +401,45 @@ describe("useCollaborationSession — 공동 초안 리셋", () => {
     view.unmount();
   });
 });
+
+describe("useCollaborationSession — 이전 스키마 편집기 참여자(WIKI-1)", () => {
+  it("세션이 알린 값을 hasLegacySchemaPeer로 돌려주고, 세션이 끝나면 false로 되돌린다", async () => {
+    const { view, session } = await renderSynced();
+    expect(view.result.current.hasLegacySchemaPeer).toBe(false);
+
+    act(() => session.options.onLegacySchemaPeer?.(true));
+    expect(view.result.current.hasLegacySchemaPeer).toBe(true);
+
+    act(() => session.options.onLegacySchemaPeer?.(false));
+    expect(view.result.current.hasLegacySchemaPeer).toBe(false);
+
+    act(() => session.options.onLegacySchemaPeer?.(true));
+    view.rerender();
+    expect(view.result.current.hasLegacySchemaPeer).toBe(true);
+  });
+
+  it("페이지가 바뀌어 세션을 새로 열면 초기화된다", async () => {
+    const view = renderHook((props: typeof baseOptions) => useCollaborationSession(props), {
+      initialProps: baseOptions,
+    });
+    await waitFor(() => expect(sessionModule.created).toHaveLength(1));
+    act(() => sessionModule.created[0].options.onLegacySchemaPeer?.(true));
+    expect(view.result.current.hasLegacySchemaPeer).toBe(true);
+
+    view.rerender({ ...baseOptions, pageId: "8" });
+    expect(view.result.current.hasLegacySchemaPeer).toBe(false);
+    // 끝난 세션의 늦은 알림은 새 세션 상태를 덮어쓰지 않는다
+    act(() => sessionModule.created[0].options.onLegacySchemaPeer?.(true));
+    expect(view.result.current.hasLegacySchemaPeer).toBe(false);
+  });
+
+  it("공동 편집을 끄면 false다", async () => {
+    const view = renderHook((props: typeof baseOptions) => useCollaborationSession(props), {
+      initialProps: baseOptions,
+    });
+    await waitFor(() => expect(sessionModule.created).toHaveLength(1));
+    act(() => sessionModule.created[0].options.onLegacySchemaPeer?.(true));
+    view.rerender({ ...baseOptions, enabled: false });
+    expect(view.result.current.hasLegacySchemaPeer).toBe(false);
+  });
+});

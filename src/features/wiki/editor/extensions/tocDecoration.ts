@@ -12,6 +12,10 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
  *
  * 항목 클릭 시 해당 제목으로 커서를 옮기고 스크롤한다. 위젯은 contentEditable=false라
  * 본문 편집·마크다운 직렬화에 영향을 주지 않는다.
+ *
+ * WIKI-1 이후 `::toc`는 파싱 단계에서 라이브 목차 노드(macroBlock)가 된다. 이 데코레이션은 **폴백**으로만
+ * 남는다 — 배포 전부터 Yjs 상태가 있는 공동 편집 방은 `::toc`를 텍스트 문단으로 들고 있어 노드가 되지 않는다
+ * (리뷰 I1). 그래서 텍스트가 **정확히** `::toc`인 문단에만 반응한다.
  */
 
 interface HeadingRef {
@@ -83,7 +87,7 @@ export const TocDecoration = Extension.create({
               if (node.type.name !== "paragraph") return;
               if (node.childCount !== 1) return;
               const text = node.firstChild;
-              if (!text || !text.isText || text.text?.trim() !== "::toc") return;
+              if (!text || !text.isText || text.text !== "::toc") return;
               decos.push(Decoration.node(pos, pos + node.nodeSize, { class: "toc-marker" }));
               headings ??= collectHeadings(state.doc);
               const captured = headings;

@@ -57,6 +57,11 @@ export interface CollaborationSessionState {
   localCopy: CollaborationLocalCopy | null;
   /** status "stale"의 이유 — 다른 경로 저장으로 리셋(reset)인지, 저장 한도 초과(too-large)인지. 그 밖엔 null. */
   staleCause: CollaborationStaleCause | null;
+  /**
+   * 같은 방에 이전 스키마 편집기(매크로·상태 노드를 모름)를 쓰는 참여자가 있는가(WIKI-1). 그 편집기는 이
+   * 노드를 버리므로 화면이 경고하고 삽입을 막는다. 세션이 바뀌거나 끝나면 false로 돌아간다.
+   */
+  hasLegacySchemaPeer: boolean;
   retry: () => void;
   /**
    * 공동 초안 리셋(status "stale") 뒤 새 세션을 시작한다. 이 탭의 옛 Y.Doc은 새 초안에 절대 합치지 않는다 —
@@ -100,6 +105,7 @@ export function useCollaborationSession({
   const [generation, setGeneration] = useState<number | null>(null);
   const [localCopy, setLocalCopy] = useState<CollaborationLocalCopy | null>(null);
   const [staleCause, setStaleCause] = useState<CollaborationStaleCause | null>(null);
+  const [legacySchemaPeer, setLegacySchemaPeer] = useState(false);
   const [ready, setReady] = useState(false);
   const sessionRef = useRef<CollaborationSession | null>(null);
   const bindingRef = useRef<CollaborationBinding | null>(null);
@@ -149,6 +155,7 @@ export function useCollaborationSession({
     ) {
       setStatus("disabled");
       setParticipants([]);
+      setLegacySchemaPeer(false);
       setError(null);
       setCandidate(null);
       setDraftBase(null);
@@ -166,6 +173,7 @@ export function useCollaborationSession({
     setDraftBase(null);
     setGeneration(null);
     setReady(false);
+    setLegacySchemaPeer(false);
     if (!navigator.onLine) {
       setStatus("offline");
       return;
@@ -277,6 +285,9 @@ export function useCollaborationSession({
             }
           },
           onParticipants: setParticipants,
+          onLegacySchemaPeer: (present) => {
+            if (!cancelled) setLegacySchemaPeer(present);
+          },
           onError: setError,
           onReset: enterReset,
           onAuthenticationFailed: () => {
@@ -313,6 +324,7 @@ export function useCollaborationSession({
 
     return () => {
       cancelled = true;
+      setLegacySchemaPeer(false);
       if (authRetryTimer !== undefined) clearTimeout(authRetryTimer);
       if (sessionRef.current === activeBinding) sessionRef.current = null;
       if (bindingRef.current === activeBinding) bindingRef.current = null;
@@ -353,6 +365,7 @@ export function useCollaborationSession({
     generation,
     localCopy,
     staleCause: status === "stale" ? staleCause : null,
+    hasLegacySchemaPeer: legacySchemaPeer,
     retry,
     restart,
   };
