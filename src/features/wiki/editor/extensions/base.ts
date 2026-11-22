@@ -4,7 +4,7 @@ import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { common, createLowlight } from "lowlight";
 import Link from "@tiptap/extension-link";
-import Table from "@tiptap/extension-table";
+import { MarkdownTable } from "./tableMarkdown";
 import TableRow from "@tiptap/extension-table-row";
 import { ColorTableCell, ColorTableHeader } from "./tableCellColor";
 import { BookmarkCard } from "./bookmarkCard";
@@ -111,7 +111,8 @@ export function buildBaseExtensions(options: BaseExtensionOptions = {}): Extensi
     Link.configure({ openOnClick: false, protocols: ["user", "date", "attachment", "dc-page", "notion-page"] }),
     // resizable: 편집 중 열 너비 드래그(컨플식). 폭은 GFM에 저장 문법이 없어 세션 한정 —
     // 영속하려면 저장 포맷 확장이 필요하다(분석서 "열린 정책 결정"에 기록).
-    Table.configure({ resizable: true }),
+    // 셀 안의 `|`를 `\|`로 이스케이프하는 직렬화 대체본(tableMarkdown.ts) — 내장본은 셀을 쪼갠다.
+    MarkdownTable.configure({ resizable: true }),
     TableRow,
     // 셀 배경색 attr(bgColor) 확장 — 저장은 `{.bg-색}` 셀 마커(tableCellColor.ts 참조)
     ColorTableHeader,
