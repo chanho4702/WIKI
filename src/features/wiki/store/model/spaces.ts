@@ -2,7 +2,7 @@
 
 export interface Space {
   id: string;
-  key: string; // 스페이스 구분 접두어(중복 금지). 목업은 대문자("DEV"), 백엔드 모드는 소문자 그대로 통과([a-z0-9-]+)
+  key: string; // 스페이스 구분 접두어(중복 금지). 목업은 대문자("DEV"). 화면 생성은 소문자로 보내지만 이관 스페이스는 원본 키 그대로("ENG"·"TEAM_A") — 표시 전용, 경로·API는 id만 쓴다
   name: string;
   description?: string;
   createdAt: string;

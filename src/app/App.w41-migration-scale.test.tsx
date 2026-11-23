@@ -160,6 +160,25 @@ describe("W41 이관 마법사 — 아카이브·노션 원본", () => {
   });
 });
 
+describe("W41 이관 스페이스 키 — 원본 그대로", () => {
+  /** 컨플 키("TEAM_A2")가 대문자·숫자·밑줄 그대로 스페이스 키가 된다 — 경로는 id라 키 모양과 무관하게 열린다. */
+  it("대문자·숫자·밑줄 키 스페이스가 디렉터리에 그대로 보이고 열린다", async () => {
+    const user = userEvent.setup();
+    const job = await createMigrationJob({
+      provider: "CONFLUENCE_ARCHIVE",
+      mode: "IMPORT",
+      sourceInstanceId: "wiki.example.com",
+      location: { kind: "MOUNT", path: "confluence/site-backup-2026-11.zip" },
+      spaceMappings: [{ sourceSpaceKey: "*", createSpace: { key: "TEAM_A2", name: "팀 A 위키" } }],
+    });
+    renderApp("/spaces");
+    const card = await screen.findByRole("button", { name: "팀 A 위키 (TEAM_A2)" });
+    await user.click(card);
+    expect(await screen.findByText("TEAM_A2", { selector: ".space-overview-key" })).toBeInTheDocument();
+    expect(job.targetSpaceId).toBeTruthy();
+  });
+});
+
 describe("W41 이관 상세 — 300만 항목", () => {
   it("상태만 폴링해 항목·바이트 진행률·처리율·남은 시간을 보이고, 스테이징이 차면 배너로 알린다", async () => {
     const user = pipelineUser();

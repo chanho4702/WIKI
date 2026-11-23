@@ -844,9 +844,12 @@ export async function listMigrationJobs(): Promise<MigrationJobSummary[] | null>
     .slice(0, 50);
 }
 
-/** "새로 만들기" 매핑 — 서버처럼 키 멱등(같은 키가 있으면 그 스페이스를 쓴다). */
+/**
+ * "새로 만들기" 매핑 — 서버처럼 키 멱등(같은 키가 있으면 그 스페이스를 쓴다). 이관 키는 원본 그대로 쓴다
+ * (컨플 "ENG"·"TEAM_A" — 위키가 소문자 규칙 없이 받는다). 대소문자를 바꾸지 않는다.
+ */
 function ensureSpace(data: WikiData, create: { key: string; name: string }): Space {
-  const key = create.key.trim().toUpperCase();
+  const key = create.key.trim();
   const name = create.name.trim();
   if (!key) throw new Error("새 스페이스 키를 입력하세요");
   if (!name) throw new Error("새 스페이스 이름을 입력하세요");

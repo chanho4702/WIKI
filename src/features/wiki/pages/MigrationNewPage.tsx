@@ -740,7 +740,7 @@ export function MigrationNewPage() {
               <dd>
                 {targetMode === "existing"
                   ? spaceName(targetSpaceId)
-                  : `새 스페이스 ${newName.trim()} (${newKey.trim().toUpperCase()})`}
+                  : `새 스페이스 ${newName.trim()} (${newKey.trim()})`}
                 {mappings.length > 0 ? ` · 스페이스별 매핑 ${mappings.length}개` : ""}
               </dd>
             </div>

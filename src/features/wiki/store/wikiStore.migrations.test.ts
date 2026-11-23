@@ -16,6 +16,7 @@ import {
   listMigrationIssues,
   listMigrationItems,
   listMigrationJobs,
+  listSpaces,
   listMigrationRuns,
   pauseMigrationJob,
   preflightMigrationSource,
@@ -117,18 +118,20 @@ describe("이관 목업 — 원본 점검·생성", () => {
       mode: "IMPORT",
       sourceInstanceId: "ws-1",
       location: { kind: "MOUNT", path: "notion/Export-acme-Part-1.zip" },
-      spaceMappings: [{ sourceSpaceKey: "*", createSpace: { key: "notion", name: "노션" } }],
+      spaceMappings: [{ sourceSpaceKey: "*", createSpace: { key: "TEAM_A2", name: "노션" } }],
     });
     const again = await createMigrationJob({
       provider: "NOTION_EXPORT",
       mode: "IMPORT",
       sourceInstanceId: "ws-1",
       location: { kind: "MOUNT", path: "notion/Export-acme-Part-1.zip" },
-      spaceMappings: [{ sourceSpaceKey: "*", createSpace: { key: "NOTION", name: "노션" } }],
+      spaceMappings: [{ sourceSpaceKey: "*", createSpace: { key: "TEAM_A2", name: "노션" } }],
     });
 
     expect(job.targetSpaceId).not.toBe("sp1");
     expect(again.targetSpaceId).toBe(job.targetSpaceId);
+    // 이관 키는 원본 그대로(대문자·숫자·밑줄) — 대소문자를 바꾸지 않는다
+    expect((await listSpaces()).find((s) => s.id === job.targetSpaceId)?.key).toBe("TEAM_A2");
   });
 
   it("마운트 목록은 루트 밖을 거부한다", async () => {
