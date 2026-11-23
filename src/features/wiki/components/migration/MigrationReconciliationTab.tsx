@@ -17,6 +17,7 @@ import {
   formatBytes,
   formatCount,
   formatDateTime,
+  formatSignedBytes,
 } from "../../lib/migrationFormat";
 import { metricLabel } from "../../lib/migrationLabels";
 
@@ -145,6 +146,8 @@ export function MigrationReconciliationTab({
       : metric === "BYTES"
         ? formatBytes(n)
         : formatCount(n);
+  // 차이는 부호가 뜻이다(음수 = 위키가 원본보다 많다) — formatBytes는 0 이하를 0B로 접는다.
+  const fmtGap = (metric: string, n: number) => (metric === "BYTES" ? formatSignedBytes(n) : formatCount(n));
 
   return (
     <div className="migration-tab">
@@ -209,7 +212,7 @@ export function MigrationReconciliationTab({
               ) : (
                 <Lozenge appearance="danger" className="migration-value">
                   <OctagonX size={14} aria-hidden="true" />
-                  {fmt(row.metric, row.gap)}
+                  {fmtGap(row.metric, row.gap)}
                 </Lozenge>
               ),
           },

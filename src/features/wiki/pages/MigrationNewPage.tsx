@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router";
+import type { WikiOutletContext } from "../components/wikiContext";
 import {
   Banner,
   Button,
@@ -69,6 +70,7 @@ const isArchiveKind = (k: MigrationSourceKind | null) =>
 
 export function MigrationNewPage() {
   const navigate = useNavigate();
+  const outlet = useOutletContext<WikiOutletContext | undefined>();
   const toast = useToast();
   const [step, setStep] = useState(0);
   const [visited, setVisited] = useState(0);
@@ -152,42 +154,53 @@ export function MigrationNewPage() {
       : {}),
   });
 
-  // 원본 입력이 바뀌면 지난 점검은 다른 원본의 결과다 — 버린다.
-  const sourceSig = useMemo(
-    () => JSON.stringify([kind, baseUrl, spaceKey, token, locKind, picked.map((p) => p.path), s3Uri, s3Key, s3Secret, notionToken, rootPages]),
-    [kind, baseUrl, spaceKey, token, locKind, picked, s3Uri, s3Key, s3Secret, notionToken, rootPages],
-  );
-  useEffect(() => {
-    setPreflight(null);
-    setPreflightError(null);
-  }, [sourceSig]);
+  /** 점검 요청 — 만들 잡의 원본·위치(S3 엔드포인트·리전 포함)·이력 판 수와 같은 값이다. */
+  const preflightInput = (): MigrationPreflightInput | null => {
+    if (!provider) return null;
+    const expectedBytes = picked.reduce((sum, p) => sum + (p.sizeBytes ?? 0), 0);
+    return {
+      provider,
+      ...sourceInput(),
+      ...(expectedBytes > 0 ? { expectedBytes } : {}),
+      historyVersions: Number(historyVersions) || 0,
+    };
+  };
+  /**
+   * 점검 결과는 **그 요청과 똑같은 생성 본문에만** 유효하다. 원본·S3 설정·이력 판 수 중 하나라도 바뀌면 그 결과는 다른
+   * 잡의 점검이다 — 요청 지문으로 대조하고, 다르면 점검을 통과하지 않은 것으로 본다(단계 건너뛰기로도 못 피한다).
+   */
+  const preflightKey = JSON.stringify(preflightInput());
+  const [checkedKey, setCheckedKey] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const preflightFresh = preflight !== null && checkedKey === preflightKey;
+  const preflightPassed = preflightFresh && !preflight.blocked;
+  const shownPreflight = preflightFresh ? preflight : null;
+  const shownPreflightError = errorKey === preflightKey ? preflightError : null;
 
   const runPreflight = async () => {
-    if (!provider) return;
+    const input = preflightInput();
+    if (!input) return;
+    const key = JSON.stringify(input);
     setChecking(true);
     setPreflightError(null);
+    setErrorKey(null);
     try {
-      const expectedBytes = picked.reduce((sum, p) => sum + (p.sizeBytes ?? 0), 0);
-      setPreflight(
-        await preflightMigrationSource({
-          provider,
-          ...sourceInput(),
-          ...(expectedBytes > 0 ? { expectedBytes } : {}),
-          historyVersions: Number(historyVersions) || 0,
-        }),
-      );
+      const result = await preflightMigrationSource(input);
+      setPreflight(result);
+      setCheckedKey(key);
     } catch (e) {
       setPreflightError(e instanceof Error ? e.message : String(e));
+      setErrorKey(key);
     } finally {
       setChecking(false);
     }
   };
 
-  // 점검 단계에 들어오면 바로 한 번 돈다(결과가 없을 때만).
+  // 점검 단계에 들어오면, 지금 입력에 대한 결과가 없을 때만 바로 한 번 돈다.
   useEffect(() => {
-    if (step === 2 && preflight === null && !checking && preflightError === null) void runPreflight();
+    if (step === 2 && !preflightFresh && !checking && errorKey !== preflightKey) void runPreflight();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, preflight]);
+  }, [step, preflightKey, preflightFresh]);
 
   const historyNumber = Number(historyVersions);
   const historyValid = /^\d+$/.test(historyVersions.trim()) && historyNumber >= 0 && historyNumber <= 100;
@@ -213,7 +226,7 @@ export function MigrationNewPage() {
         }
         return false;
       case 2:
-        return preflight !== null && !preflight.blocked;
+        return preflightPassed;
       case 3:
         return (targetMode === "existing" ? targetSpaceId !== NO_SPACE : newKey.trim() !== "" && newName.trim() !== "") && mappingValid;
       case 4:
@@ -222,6 +235,9 @@ export function MigrationNewPage() {
         return true;
     }
   };
+
+  /** 앞 단계가 전부 유효해야 그 단계로 간다 — 확인 단계로 바로 건너뛰어 점검을 피하지 못한다. */
+  const reachable = (index: number) => index <= visited && Array.from({ length: index }, (_, i) => i).every(stepValid);
 
   const go = (next: number) => {
     setStep(next);
@@ -263,7 +279,8 @@ export function MigrationNewPage() {
   };
 
   const handleCreate = async () => {
-    if (!provider) return;
+    // 마지막 방어선 — 화면이 어떻게 여기 왔든 지금 본문에 대한 점검을 통과하지 않았으면 만들지 않는다.
+    if (!provider || !reachable(STEPS.length - 1)) return;
     setCreating(true);
     try {
       const input: MigrationCreateInput = {
@@ -278,6 +295,8 @@ export function MigrationNewPage() {
       const job = await createMigrationJob(input);
       // 비밀은 잡을 만든 순간 화면에서도 지운다 — 다시 보여줄 일이 없다.
       clearSecrets();
+      // 새 스페이스를 만든 잡이면 셸의 스페이스 목록을 먼저 다시 읽는다 — 안 그러면 완료 링크가 모르는 id로 보여 첫 스페이스로 튕긴다.
+      if (input.spaceMappings?.some((m) => m.createSpace)) await outlet?.reloadSpaces?.();
       navigate(`/admin/migrations/${job.id}`);
     } catch (e) {
       toast({
@@ -311,7 +330,7 @@ export function MigrationNewPage() {
               type="button"
               className="migration-step-button"
               aria-current={i === step ? "step" : undefined}
-              disabled={i > visited || (i > step && !stepValid(step))}
+              disabled={i !== step && !reachable(i)}
               onClick={() => go(i)}
             >
               <span className="migration-step-number" aria-hidden="true">
@@ -492,10 +511,10 @@ export function MigrationNewPage() {
 
         {step === 2 ? (
           <div className="migration-fields">
-            {preflightError !== null ? <Banner variant="danger">점검하지 못했습니다: {preflightError}</Banner> : null}
-            {preflight ? (
+            {shownPreflightError !== null ? <Banner variant="danger">점검하지 못했습니다: {shownPreflightError}</Banner> : null}
+            {shownPreflight ? (
               <>
-                {preflight.blocked ? (
+                {shownPreflight.blocked ? (
                   <Banner variant="danger">차단 항목이 있어 진행할 수 없습니다 — 원본·설정을 고친 뒤 다시 점검하세요.</Banner>
                 ) : (
                   <Banner variant="info">점검을 통과했습니다.</Banner>
@@ -507,18 +526,18 @@ export function MigrationNewPage() {
                     { key: "subject", header: "항목" },
                     { key: "message", header: "내용" },
                   ]}
-                  rows={preflight.checks.map((c, i) => ({ ...c, id: `${c.code}-${i}`, subject: checkSubjectLabel(c.code) }))}
+                  rows={shownPreflight.checks.map((c, i) => ({ ...c, id: `${c.code}-${i}`, subject: checkSubjectLabel(c.code) }))}
                 />
-                {preflight.fingerprint ? (
+                {shownPreflight.fingerprint ? (
                   <dl className="migration-facts" aria-label="원본 판별">
                     <div>
                       <dt>원본 판별</dt>
                       <dd>
-                        {fingerprintFormatLabel(preflight.fingerprint.format)}
-                        {preflight.fingerprint.supported ? " · 지원" : ` · 지원 안 함${preflight.fingerprint.reason ? ` — ${preflight.fingerprint.reason}` : ""}`}
+                        {fingerprintFormatLabel(shownPreflight.fingerprint.format)}
+                        {shownPreflight.fingerprint.supported ? " · 지원" : ` · 지원 안 함${shownPreflight.fingerprint.reason ? ` — ${shownPreflight.fingerprint.reason}` : ""}`}
                       </dd>
                     </div>
-                    {Object.entries(preflight.fingerprint.details)
+                    {Object.entries(shownPreflight.fingerprint.details)
                       .filter(([, v]) => v !== "")
                       .map(([k, v]) => (
                         <div key={k}>
@@ -709,6 +728,12 @@ export function MigrationNewPage() {
           </div>
         ) : null}
 
+        {step === 5 && !preflightPassed ? (
+          <Banner variant="warning" action={{ label: "다시 점검하기", onClick: () => go(2) }}>
+            점검 뒤 원본이나 이력 판 수가 바뀌었습니다 — 바뀐 내용으로 다시 점검해야 만들 수 있습니다.
+          </Banner>
+        ) : null}
+
         {step === 5 && kind ? (
           <dl className="migration-facts" aria-label="만들 잡 요약">
             <div>
@@ -783,7 +808,7 @@ export function MigrationNewPage() {
           ) : (
             <Button
               type="submit"
-              disabled={creating}
+              disabled={creating || !reachable(STEPS.length - 1)}
               loading={creating}
               iconBefore={<Plus size={16} aria-hidden="true" />}
             >

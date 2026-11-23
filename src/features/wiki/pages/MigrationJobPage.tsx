@@ -37,6 +37,12 @@ import { MigrationRunsTab } from "../components/migration/MigrationRunsTab";
  */
 
 const POLL_MS = 5000;
+/** 일시 실패 뒤에는 간격을 늘려 다시 묻는다(5→10→20→40→80초 상한) — 한 번 실패로 폴링이 영영 멈추면 안 된다. */
+const MAX_BACKOFF_STEPS = 4;
+
+export function pollDelay(failures: number): number {
+  return POLL_MS * 2 ** Math.min(Math.max(failures, 0), MAX_BACKOFF_STEPS);
+}
 
 function shouldPoll(status: MigrationJobStatusView | null): boolean {
   if (!status) return false;
@@ -74,6 +80,8 @@ export function MigrationJobPage() {
   const [secret, setSecret] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const lastStatus = useRef<string | null>(null);
+  const [pollFailures, setPollFailures] = useState(0);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const refreshJob = useCallback(async () => {
     setJob(await getMigrationJob(jobId));
@@ -100,15 +108,23 @@ export function MigrationJobPage() {
     void listSpaces()
       .then(setSpaces)
       .catch(() => setSpaces([]));
-  }, [refreshJob, refreshStatus]);
+  }, [refreshJob, refreshStatus, loadAttempt]);
 
   // 돌 때만, 보일 때만 따라간다. status가 바뀔 때마다 타이머를 다시 건다(겹치는 요청이 없다).
   const polling = shouldPoll(status) && visible;
+  // 실패하면 status가 그대로라 다음 타이머가 걸리지 않는다 — 실패 횟수를 의존성에 넣어 늘린 간격으로 다시 건다.
   useEffect(() => {
     if (!polling) return;
-    const timer = setTimeout(() => void refreshStatus().catch(fail), POLL_MS);
+    const timer = setTimeout(() => {
+      void refreshStatus()
+        .then(() => setPollFailures(0))
+        .catch((e: unknown) => {
+          fail(e);
+          setPollFailures((n) => n + 1);
+        });
+    }, pollDelay(pollFailures));
     return () => clearTimeout(timer);
-  }, [polling, status, refreshStatus]);
+  }, [polling, status, refreshStatus, pollFailures]);
 
   // 다시 보이면 기다리지 않고 한 번 묻는다 — 숨어 있던 동안의 변화를 바로 보인다.
   const wasVisible = useRef(visible);
@@ -139,10 +155,21 @@ export function MigrationJobPage() {
     }
   };
 
-  if (error !== null && job === null) {
+  // 상세는 읽었는데 첫 상태 조회가 실패해도 같은 오류 화면이다 — 스켈레톤에 영원히 머물면 원인도 길도 없다.
+  if (error !== null && (job === null || status === null)) {
     return (
       <div className="space-settings">
-        <EmptyState title="마이그레이션을 불러올 수 없습니다" description={error} />
+        <EmptyState
+          title="마이그레이션을 불러올 수 없습니다"
+          description={error}
+          primaryAction={{
+            label: "다시 시도",
+            onClick: () => {
+              setError(null);
+              setLoadAttempt((n) => n + 1);
+            },
+          }}
+        />
       </div>
     );
   }

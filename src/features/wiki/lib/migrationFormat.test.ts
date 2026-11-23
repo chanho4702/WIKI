@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDateTime, formatDuration, formatEta, percent, secondsUntil } from "./migrationFormat";
+import { formatBytes, formatDateTime, formatSignedBytes, formatDuration, formatEta, percent, secondsUntil } from "./migrationFormat";
 
 describe("이관 숫자 표기", () => {
   it("바이트는 1024 단위로 줄인다", () => {
@@ -7,6 +7,13 @@ describe("이관 숫자 표기", () => {
     expect(formatBytes(1536)).toBe("1.5KB");
     expect(formatBytes(53_687_091_200)).toBe("50GB");
     expect(formatBytes(1_950_000_000_000)).toBe("1.8TB");
+  });
+
+  /** 대조 차이는 음수(위키가 원본보다 많음)일 수 있다 — 0B로 접으면 방향과 크기가 사라진다(Codex 68 P2). */
+  it("부호 있는 바이트는 음수를 −로 보인다", () => {
+    expect(formatSignedBytes(-1_288_490_189)).toBe("−1.2GB");
+    expect(formatSignedBytes(35_840)).toBe("35KB");
+    expect(formatSignedBytes(0)).toBe("0B");
   });
 
   it("진행률은 분모 0이면 0이고 100을 넘지 않는다", () => {

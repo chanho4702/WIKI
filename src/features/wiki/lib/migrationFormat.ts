@@ -23,6 +23,12 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(digits).replace(/\.0$/, "")}${UNITS[unit]}`;
 }
 
+/** 부호 있는 바이트 — 대조 차이는 음수(위키가 원본보다 많음)일 수 있다. 방향을 숨기지 않는다. */
+export function formatSignedBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes === 0) return "0B";
+  return bytes < 0 ? `−${formatBytes(-bytes)}` : formatBytes(bytes);
+}
+
 /** 0~100 정수. 분모가 0이면 0 — 아직 아무것도 모를 때 NaN%를 보이지 않는다. */
 export function percent(done: number, total: number): number {
   if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return 0;

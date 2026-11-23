@@ -116,6 +116,54 @@ describe("W41 이관 마법사 — 아카이브·노션 원본", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "site-backup-2026-11.zip 이관" })).toBeInTheDocument();
     expect(screen.getByText(/대상 엔지니어링/)).toBeInTheDocument();
+
+    // 셸의 스페이스 목록도 새로 읽었다 — 새로고침 없이 디렉터리에 새 스페이스가 보이고 열린다
+    await user.click(screen.getByRole("link", { name: "모든 스페이스 보기" }));
+    await user.click(await screen.findByRole("button", { name: "엔지니어링 (ENG)" }));
+    expect(await screen.findByText("ENG", { selector: ".space-overview-key" })).toBeInTheDocument();
+  });
+
+  /** 점검은 그 생성 본문에만 유효하다 — 원본·이력 판 수를 바꾸면 단계를 건너뛰어도 다시 점검해야 만든다. */
+  it("점검 뒤 원본이나 이력 판 수를 바꾸면 확인 단계로 건너뛰지 못하고 다시 점검해야 만든다", async () => {
+    const user = userEvent.setup();
+    renderApp("/admin/migrations/new");
+    await screen.findByRole("heading", { level: 1, name: "새 마이그레이션" });
+
+    await user.click(screen.getByRole("radio", { name: /컨플루언스 XML 백업/ }));
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    await user.click(await screen.findByRole("radio", { name: /site-backup-2026-11.zip/ }));
+    await user.type(screen.getByLabelText("원본 식별자"), "wiki.example.com");
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    expect(await screen.findByText("점검을 통과했습니다.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    await user.click(await screen.findByRole("combobox", { name: "대상 스페이스" }));
+    await user.click(await screen.findByRole("option", { name: /개발 위키/ }));
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    expect(screen.getByRole("button", { name: /마이그레이션 만들기/ })).toBeEnabled();
+
+    // ① 원본을 바꾸면 확인·대상 단계로 바로 건너뛸 수 없다
+    await user.click(screen.getByRole("button", { name: "원본" }));
+    await user.click(await screen.findByRole("radio", { name: /space-ENG-2026-11.zip/ }));
+    expect(screen.getByRole("button", { name: "확인" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "대상" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    expect(await screen.findByText("점검을 통과했습니다.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "확인" })).toBeEnabled();
+
+    // ② 점검 뒤 이력 판 수를 바꾸면 확인 단계에서 만들 수 없고 다시 점검으로 안내한다
+    await user.click(screen.getByRole("button", { name: "실행 방식" }));
+    const history = screen.getByLabelText("이력 판 수");
+    await user.clear(history);
+    await user.type(history, "20");
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    expect(screen.getByText(/다시 점검해야 만들 수 있습니다/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /마이그레이션 만들기/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "다시 점검하기" }));
+    expect(await screen.findByText("점검을 통과했습니다.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "확인" }));
+    expect(screen.queryByText(/다시 점검해야 만들 수 있습니다/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /마이그레이션 만들기/ })).toBeEnabled();
   });
 
   it("노션 Markdown 내보내기는 점검에서 막혀 다음으로 가지 못한다", async () => {
