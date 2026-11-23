@@ -185,4 +185,5 @@ export {
   listMigrationDeleteCandidates,
   approveMigrationDeletes,
   updateMigrationCredentials,
+  retryMigrationBlobs,
 } from "./api/migrations";

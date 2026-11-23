@@ -186,4 +186,5 @@ export {
   listMigrationDeleteCandidates,
   approveMigrationDeletes,
   updateMigrationCredentials,
+  retryMigrationBlobs,
 } from "./mock/migrations";

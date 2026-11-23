@@ -344,13 +344,13 @@ export function MigrationJobPage() {
         ) : null}
 
         {/*
-          첨부만 실패한 잡도 경고 완료다(BE1 마감 규칙). 문서는 데드레터가 아니라 항목 재시도 대상이 아니고, 델타도
-          바뀐 문서만 다시 돌리므로 지금은 되살릴 경로가 없다 — 실패한 첨부 수와 목록·사유로 가는 길만 보인다.
+          첨부만 실패한 잡도 경고 완료다(BE1 마감 규칙). 문서는 데드레터가 아니라 항목 재시도 대상이 아니다 — 첨부 탭의
+          첨부 재시도(`POST /blobs/retry`)로 되살리고, 다 옮기면 완료로 바뀐다.
         */}
         {current === "COMPLETED_WITH_WARNINGS" && (status.blobs.byStatus.DEAD_LETTER ?? 0) > 0 ? (
           <Banner variant="warning" action={{ label: "첨부 보기", onClick: () => setTab("blobs") }}>
-            경고와 함께 완료 — 실패한 첨부 {formatCount(status.blobs.byStatus.DEAD_LETTER ?? 0)}건. 목록과 사유는 첨부 탭에서
-            볼 수 있습니다.
+            경고와 함께 완료 — 실패한 첨부 {formatCount(status.blobs.byStatus.DEAD_LETTER ?? 0)}건. 첨부 탭에서 목록·사유를 보고
+            다시 시도할 수 있습니다.
           </Banner>
         ) : null}
 
@@ -411,7 +411,17 @@ export function MigrationJobPage() {
             {
               value: "blobs",
               label: "첨부",
-              content: <MigrationBlobsTab jobId={job.id} total={status.blobs.total} />,
+              content: (
+                <MigrationBlobsTab
+                  jobId={job.id}
+                  total={status.blobs.total}
+                  deadCount={status.blobs.byStatus.DEAD_LETTER ?? 0}
+                  onChanged={() => void (async () => {
+                    await refreshJob();
+                    await refreshStatus();
+                  })().catch(fail)}
+                />
+              ),
             },
             {
               value: "reconciliation",

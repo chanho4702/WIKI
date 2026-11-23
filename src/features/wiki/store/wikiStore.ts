@@ -167,6 +167,7 @@ export const listMigrationRuns = impl.listMigrationRuns;
 export const listMigrationDeleteCandidates = impl.listMigrationDeleteCandidates;
 export const approveMigrationDeletes = impl.approveMigrationDeletes;
 export const updateMigrationCredentials = impl.updateMigrationCredentials;
+export const retryMigrationBlobs = impl.retryMigrationBlobs;
 export const fetchInlineAttachment = impl.fetchInlineAttachment;
 export const deleteAttachment = impl.deleteAttachment;
 export const searchContent = impl.searchContent;

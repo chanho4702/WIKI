@@ -139,6 +139,8 @@ export type {
   MigrationReconciliation,
   MigrationReconciliationStatus,
   MigrationItemActionResult,
+  MigrationBlobRetryResult,
+  MigrationBlobRetrySelection,
   MigrationCsvFile,
   MigrationRunType,
   MigrationRun,

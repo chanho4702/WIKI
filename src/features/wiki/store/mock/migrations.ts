@@ -22,6 +22,8 @@ import type {
   MigrationIssueSeverity,
   MigrationIssuesPage,
   MigrationItem,
+  MigrationBlobRetryResult,
+  MigrationBlobRetrySelection,
   MigrationItemActionResult,
   MigrationItemFilter,
   MigrationItemPage,
@@ -395,15 +397,38 @@ function isBlobDead(sc: Scenario, b: number): boolean {
   return sc.blobDeadEvery > 0 && b % sc.blobDeadEvery === 0;
 }
 
-/** 처리 범위 안의 첨부 데드레터 수(대용량 파일 전송 실패 — ATTACHMENT_UNEXPECTED_FAILURE). */
+/** 처리 범위 안에서 데드레터가 났던 첨부 수 — 이력(이슈 집계)이라 재시도해도 줄지 않는다. */
 function deadBlobCount(record: MigrationJobRecord): number {
   const sc = scenarioOf(record);
   return sc.blobDeadEvery > 0 ? Math.floor(blobsDone(record) / sc.blobDeadEvery) : 0;
 }
 
+function deadBlobOrdinals(record: MigrationJobRecord): number[] {
+  const sc = scenarioOf(record);
+  return Array.from({ length: deadBlobCount(record) }, (_, i) => (i + 1) * sc.blobDeadEvery);
+}
+
+/** 데드레터가 났던 첨부의 지금 상태 — 개별 재시도 > 전체 재시도 > 데드레터. */
+function deadBlobStatus(record: MigrationJobRecord, b: number): MigrationItemStatus {
+  const scale = scaleOf(record);
+  const own = scale.blobOverrides?.[String(b)];
+  if (own) return own;
+  if (scale.blobBulk && b <= scale.blobBulk.upTo) return scale.blobBulk.status;
+  return "DEAD_LETTER";
+}
+
+function blobStatusBreakdown(record: MigrationJobRecord): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const b of deadBlobOrdinals(record)) {
+    const s = deadBlobStatus(record, b);
+    out[s] = (out[s] ?? 0) + 1;
+  }
+  return out;
+}
+
 function blobStatusAt(record: MigrationJobRecord, b: number): MigrationItemStatus {
   const done = blobsDone(record);
-  if (b <= done) return isBlobDead(scenarioOf(record), b) ? "DEAD_LETTER" : "COMPLETED";
+  if (b <= done) return isBlobDead(scenarioOf(record), b) ? deadBlobStatus(record, b) : "COMPLETED";
   if (record.status === "RUNNING" && b <= done + 8) return "RUNNING";
   return "PENDING";
 }
@@ -454,7 +479,7 @@ function hasPendingRetry(record: MigrationJobRecord): boolean {
 function finalStatus(record: MigrationJobRecord): MigrationJobStatus {
   if (remainingDead(record) > 0) return "FAILED";
   const skipped = deadOrdinals(record).some((o) => deadStatus(record, o) === "SKIPPED");
-  return skipped || deadBlobCount(record) > 0 ? "COMPLETED_WITH_WARNINGS" : "COMPLETED";
+  return skipped || (blobStatusBreakdown(record).DEAD_LETTER ?? 0) > 0 ? "COMPLETED_WITH_WARNINGS" : "COMPLETED";
 }
 
 function finishRun(record: MigrationJobRecord) {
@@ -522,6 +547,10 @@ function advance(record: MigrationJobRecord): boolean {
     if (status === "PENDING") scale.overrides[key] = "COMPLETED";
   }
   for (const b of scale.bulk) if (b.status === "PENDING") b.status = "COMPLETED";
+  for (const [key, status] of Object.entries(scale.blobOverrides ?? {})) {
+    if (status === "PENDING") scale.blobOverrides![key] = "COMPLETED";
+  }
+  if (scale.blobBulk?.status === "PENDING") scale.blobBulk.status = "COMPLETED";
 
   scale.pagesDone = Math.min(discovered(record), scale.pagesDone + sc.perTick);
   if (scale.pagesDone >= discovered(record) && !hasPendingRetry(record)) {
@@ -574,13 +603,15 @@ function statusView(record: MigrationJobRecord): MigrationJobStatusView {
   const bytesLeft = sc.bytes - bytesDone;
   const blobCounts: Record<string, number> = {};
   const addBlob = (k: string, n: number) => {
-    if (n > 0) blobCounts[k] = n;
+    if (n > 0) blobCounts[k] = (blobCounts[k] ?? 0) + n;
   };
   const blobsTotal = scale.discoveryState === "IDLE" ? 0 : Math.floor((sc.blobs * total) / sc.pages);
   const blobRunning = record.status === "RUNNING" ? Math.min(8, blobsTotal - bDone) : 0;
-  const bDead = deadBlobCount(record);
+  const deadBreak = blobStatusBreakdown(record);
+  const bDead = deadBlobCount(record) - (deadBreak.COMPLETED ?? 0);
   addBlob("COMPLETED", bDone - bDead);
-  addBlob("DEAD_LETTER", bDead);
+  addBlob("DEAD_LETTER", deadBreak.DEAD_LETTER ?? 0);
+  addBlob("PENDING", deadBreak.PENDING ?? 0);
   addBlob("RUNNING", blobRunning);
   addBlob("PENDING", blobsTotal - bDone - blobRunning);
   const blobStages: Record<string, number> = {};
@@ -1318,6 +1349,49 @@ export async function retryMigrationItems(id: string, selection: MigrationItemSe
   }
   persist();
   return { affected, jobStatus: record.status };
+}
+
+/**
+ * 첨부 재시도 — 끝난 문서에 매달린 첨부 데드레터만 되돌린다(서버와 같은 409: PENDING·CANCELLED·비밀 파기).
+ * 다음 폴링에 끝나고, 첨부 데드레터가 더 없으면 잡은 COMPLETED로 바뀐다. 목업 규모(50건)는 늘 동기(200)다.
+ */
+export async function retryMigrationBlobs(
+  id: string,
+  selection: MigrationBlobRetrySelection,
+): Promise<MigrationBlobRetryResult> {
+  if (!selection.ids?.length && !selection.all && !selection.errorCode) throw new Error("재시도할 첨부를 고르세요");
+  const data = load();
+  const record = findMigration(data, id);
+  if (record.status === "PENDING" || record.status === "CANCELLED") {
+    throw new Error("시작하지 않았거나 취소한 작업은 첨부를 재시도할 수 없습니다");
+  }
+  const scale = scaleOf(record);
+  if (scale.credentialsForgotten) {
+    throw new Error("원본 자격증명을 파기한 작업입니다 — 먼저 원본 자격증명을 다시 넣으세요");
+  }
+  const wanted = selection.ids?.length ? new Set(selection.ids) : null;
+  const targets = deadBlobOrdinals(record).filter(
+    (b) =>
+      deadBlobStatus(record, b) === "DEAD_LETTER" &&
+      (!wanted || wanted.has(String(b))) &&
+      (!selection.errorCode || selection.errorCode === BLOB_DEAD_CODE),
+  );
+  scale.blobOverrides ??= {};
+  for (const b of targets) scale.blobOverrides[String(b)] = "PENDING";
+  if (targets.length > 0 && isFinished(record.status)) {
+    record.status = "RUNNING";
+    record.completedAt = null;
+  }
+  persist();
+  const sc = scenarioOf(record);
+  const items = new Set(targets.map((b) => Math.ceil((b * sc.pages) / sc.blobs)));
+  return {
+    accepted: false,
+    estimated: targets.length,
+    affectedBlobs: targets.length,
+    affectedItems: items.size,
+    jobStatus: record.status,
+  };
 }
 
 /** 파기한 원본 비밀을 다시 넣는다 — 값은 저장하지 않고 "다시 있다"만 기록한다. */

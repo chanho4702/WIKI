@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "./testUtils";
-import { __resetForTest, createMigrationJob } from "../features/wiki/store/wikiStore";
+import { __resetForTest, createMigrationJob, skipMigrationItems } from "../features/wiki/store/wikiStore";
 import { createSeedData } from "../mock/seed";
 // 가짜 타이머는 지연 라우트의 모듈 로드까지 기다리지 않는다 — 화면 모듈을 미리 읽는다.
 import "../features/wiki/pages/MigrationJobPage";
@@ -410,6 +410,49 @@ describe("W41 이관 상세 — 300만 항목", () => {
     await settle();
     expect(screen.getByText("4,200건을 위키 휴지통으로 보냈습니다")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "원본 삭제 후보" })).getAllByText("휴지통으로 보냄").length).toBe(50);
+  });
+
+  /** 첨부만 실패한 잡은 경고 완료 — 실패한 첨부 수를 보이고, 고른 것·전부를 확인 뒤 다시 시도한다(BE1 8031360). */
+  it("경고 완료 화면이 실패한 첨부 N건을 보이고, 첨부 탭에서 선택·전체 재시도로 되살린다", async () => {
+    const user = pipelineUser();
+    const job = await siteJob();
+    await openAndStart(user, job.id);
+    for (let tick = 0; tick < 12; tick += 1) await pollOnce();
+    // 문서 데드레터는 승인된 손실로 건너뛴다 — 남는 건 첨부 데드레터 50건
+    await skipMigrationItems(job.id, { filter: { status: "DEAD_LETTER" } }, "원본 손상");
+    await pollOnce();
+    // 끝난 잡은 폴링하지 않으니 화면을 다시 연다
+    cleanup();
+    renderApp(`/admin/migrations/${job.id}`);
+    await settle();
+
+    expect(screen.getByText(/경고와 함께 완료 — 실패한 첨부 50건/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "첨부 보기" }));
+    await settle();
+    // 실패 목록부터 열린다
+    expect(screen.getByRole("combobox", { name: "상태" })).toHaveTextContent("데드레터");
+    expect(screen.getByText("50개 중 50개 표시")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "첨부-400000.png 선택" }));
+    await user.click(screen.getByRole("button", { name: "선택 첨부 재시도 (1)" }));
+    await settle();
+    const one = screen.getByRole("dialog", { name: "고른 첨부 1건을 다시 시도할까요?" });
+    await user.click(within(one).getByRole("button", { name: "재시도" }));
+    await settle();
+    expect(screen.getByText("첨부 1건을 다시 시도합니다")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "실패한 첨부 전부 재시도" }));
+    await settle();
+    const all = screen.getByRole("dialog", { name: "실패한 첨부 49건을 모두 다시 시도할까요?" });
+    await user.click(within(all).getByRole("button", { name: "재시도" }));
+    await settle();
+    expect(screen.getByText("첨부 49건을 다시 시도합니다")).toBeInTheDocument();
+
+    // 다시 돌고(RUNNING) 다음 폴링에 첨부가 다 옮겨진다 — 문서를 건너뛴 손실이 남아 경고 완료, 첨부 배너는 사라진다
+    await pollOnce();
+    expect(screen.getByText("경고와 함께 완료", { selector: ".migration-value" })).toBeInTheDocument();
+    expect(screen.queryByText(/실패한 첨부 [\d,]+건/)).not.toBeInTheDocument();
+    expect(screen.getByText("조건에 맞는 첨부가 없습니다.")).toBeInTheDocument();
   });
 
   it("삭제 전파가 꺼진 잡은 승인 버튼 없이 보고만 한다", async () => {

@@ -283,6 +283,29 @@ describe("wikiApi 이관 WIKI-2 — 미확정 계약(W5·W6)", () => {
     expect(bodyOf(spy.mock.calls[0] as [string, RequestInit?])).toEqual({ secret: "s3cr3t" });
   });
 
+  it("첨부 재시도는 ids를 숫자로·all·errorCode를 싣고, 202(백그라운드)는 accepted + estimated로 읽는다", async () => {
+    const spy = mockSeq([
+      { status: 200, body: { accepted: false, estimated: 2, affectedBlobs: 2, affectedItems: 1, jobStatus: "RUNNING" } },
+      { status: 202, body: { accepted: true, estimated: 25000, affectedBlobs: 0, affectedItems: 0, jobStatus: "RUNNING" } },
+      { status: 409, body: { error: "원본 자격증명을 파기한 작업입니다 — 먼저 원본 자격증명을 다시 넣으세요" } },
+    ]);
+    const { retryMigrationBlobs } = await import("./wikiApi");
+
+    expect(await retryMigrationBlobs("7", { ids: ["3", "4"] })).toEqual({
+      accepted: false,
+      estimated: 2,
+      affectedBlobs: 2,
+      affectedItems: 1,
+      jobStatus: "RUNNING",
+    });
+    expect(spy.mock.calls[0][0]).toBe("/api/migration/7/blobs/retry");
+    expect(bodyOf(spy.mock.calls[0])).toEqual({ ids: [3, 4] });
+    const big = await retryMigrationBlobs("7", { all: true, errorCode: "ATTACHMENT_UNEXPECTED_FAILURE" });
+    expect(bodyOf(spy.mock.calls[1])).toEqual({ all: true, errorCode: "ATTACHMENT_UNEXPECTED_FAILURE" });
+    expect(big).toMatchObject({ accepted: true, estimated: 25000 });
+    await expect(retryMigrationBlobs("7", { all: true })).rejects.toThrow("원본 자격증명을 파기한 작업입니다");
+  });
+
   it("대조 계산 중(RUNNING)은 그대로, refresh는 쿼리로 보낸다", async () => {
     const spy = mockSeq([{ status: 200, body: { status: "RUNNING", rows: [] } }]);
     const { getMigrationReconciliation } = await import("./wikiApi");

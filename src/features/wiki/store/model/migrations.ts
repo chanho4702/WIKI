@@ -509,6 +509,25 @@ export interface MigrationReconciliation {
   explained: boolean;
 }
 
+/**
+ * 첨부 재시도 결과(BE1 8031360). 대상이 10,000건을 넘으면 서버가 백그라운드로 돌리고(202 `accepted:true`) 수는
+ * `estimated`만 준다 — 진행은 상태 폴링으로 본다.
+ */
+export interface MigrationBlobRetryResult {
+  accepted: boolean;
+  estimated: number;
+  affectedBlobs: number;
+  affectedItems: number;
+  jobStatus: MigrationJobStatus | null;
+}
+
+/** 첨부 재시도 대상 — 고른 첨부(ids)·전체(all)·오류 코드. 함께 주면 교집합이다. */
+export interface MigrationBlobRetrySelection {
+  ids?: string[];
+  all?: boolean;
+  errorCode?: string;
+}
+
 /** 재시도·건너뛰기 결과 — 서버가 조작 뒤 잡 상태를 함께 준다(재시도는 끝난 잡을 RUNNING으로 다시 연다). */
 export interface MigrationItemActionResult {
   affected: number;
@@ -587,6 +606,10 @@ export interface MigrationScaleState {
   deleteCandidates: number;
   deleteState: Record<string, MigrationDeleteCandidateStatus>;
   deleteAllState: MigrationDeleteCandidateStatus | null;
+  /** 첨부 데드레터 개별 재시도(첨부 순번 → 상태). 예전 저장분에는 없다. */
+  blobOverrides?: Record<string, MigrationItemStatus>;
+  /** 첨부 데드레터 전체 재시도 — upTo 순번까지의 첨부 데드레터에 적용. */
+  blobBulk?: { status: MigrationItemStatus; upTo: number } | null;
   /** 대조 계산 요청 횟수(0=아직, 1=RUNNING, 2 이상=READY). 다시 계산하면 1로. */
   reconRequests: number;
   /** 원본 비밀을 파기했다(목업은 forgetCredentials + 비밀이 있던 잡이 끝날 때). */

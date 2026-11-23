@@ -77,7 +77,8 @@
     폴링마다 25만, 세 번째 폴링 스테이징 용량 멈춤, 997번째마다 데드레터 2코드, 이슈 표본 코드당 1,000) / NOTION_EXPORT(5만) /
     NOTION_API(2천, 속도 제한). **진행은 `getMigrationStatus` 호출 횟수로만** 움직이고 다른 조회는 당기지 않는다. 마감 규칙은 BE1과 같다 —
     문서 데드레터가 남으면 FAILED, 건너뛴 문서나 첨부 데드레터(SITE는 40만 번째마다, `ATTACHMENT_UNEXPECTED_FAILURE`)가 있으면
-    `COMPLETED_WITH_WARNINGS`, 아니면 COMPLETED(변환 경고만으로는 완료). 첨부 단독 재시도 API는 아직 없다(델타도 바뀐 문서만 돌려 되살리지 않는다 — `POST /{id}/blobs/retry` 후속). 실제 이관 잡의 대조는 첨부 1건 차이를
+    `COMPLETED_WITH_WARNINGS`, 아니면 COMPLETED(변환 경고만으로는 완료). 첨부 데드레터는 `retryMigrationBlobs(id, {ids?|all?|errorCode?})`(BE1 8031360, `POST /{id}/blobs/retry`, 함께 주면 교집합)로
+    되살린다 — 끝난 잡을 다시 열고, 10,000건 초과면 202 `accepted:true`+`estimated`(진행은 상태 폴링). PENDING·CANCELLED·비밀 파기 잡은 409. 실제 이관 잡의 대조는 첨부 1건 차이를
     RECONCILIATION_GAP으로 보인다. dry-run이면 `targetPageId`가 비어 페이지를 만들지 않았음을 드러낸다. 취소·완료·일시정지 뒤에는
     폴링해도 더 나아가지 않는다.
 - **ALM 이슈 카드(W3 스마트 링크)**: `fetchAlmIssueCards(keys)`는 게이트웨이 경유 `GET /api/alm/issues/cards?keys=`를

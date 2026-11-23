@@ -23,6 +23,7 @@ import {
   probeConfluenceDc,
   rerunMigrationLinkFixup,
   resumeMigrationJob,
+  retryMigrationBlobs,
   retryMigrationItems,
   skipMigrationItems,
   startMigrationJob,
@@ -471,6 +472,28 @@ describe("이관 목업 — 300만 항목 시나리오(SITE)", () => {
 
     const skipped = await skipMigrationItems(job.id, { filter: { status: "DEAD_LETTER" } }, "원본 손상 — 승인된 손실");
     expect(skipped.jobStatus).toBe("COMPLETED_WITH_WARNINGS");
+  });
+
+  it("첨부 재시도는 고른 것·전부를 되살리고, 첨부 데드레터가 없어지면 경고 완료가 그대로 남는 건 건너뜀 때문뿐이다", async () => {
+    const pending = await makeJob();
+    await expect(retryMigrationBlobs(pending.id, { all: true })).rejects.toThrow("시작하지 않았거나");
+    const job = await siteJob();
+    await poll(job.id, 13);
+    await skipMigrationItems(job.id, { filter: { status: "DEAD_LETTER" } }, "승인된 손실");
+
+    const one = await retryMigrationBlobs(job.id, { ids: [String(400_000)] });
+    expect(one).toMatchObject({ accepted: false, affectedBlobs: 1, affectedItems: 1, jobStatus: "RUNNING" });
+    expect((await getMigrationStatus(job.id)).blobs.byStatus.DEAD_LETTER).toBe(49);
+
+    const rest = await retryMigrationBlobs(job.id, { all: true, errorCode: "ATTACHMENT_UNEXPECTED_FAILURE" });
+    expect(rest.affectedBlobs).toBe(49);
+    const after = await poll(job.id);
+    expect(after.blobs.byStatus.DEAD_LETTER).toBeUndefined();
+    // 문서를 건너뛴 승인된 손실이 남아 있으니 여전히 경고 완료다
+    expect(after.status).toBe("COMPLETED_WITH_WARNINGS");
+    expect((await listMigrationBlobs(job.id, { status: "DEAD_LETTER", after: "0" })).items).toEqual([]);
+    // 이슈는 이력이다 — 재시도해도 집계는 줄지 않는다
+    expect((await listMigrationIssues(job.id)).summary.find((r) => r.code === "ATTACHMENT_UNEXPECTED_FAILURE")?.total).toBe(50);
   });
 
   it("끝나면 대조 리포트가 첨부 1건 차이를 RECONCILIATION_GAP으로 드러내고 CSV로 내려받는다", async () => {

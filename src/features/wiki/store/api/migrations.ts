@@ -41,6 +41,8 @@ import type {
   MigrationIssueFilter,
   MigrationIssuesPage,
   MigrationItemFilter,
+  MigrationBlobRetryResult,
+  MigrationBlobRetrySelection,
   MigrationItemActionResult,
   MigrationItemPage,
   MigrationItemSelection,
@@ -311,6 +313,33 @@ const actionResult = (dto: ActionDto): MigrationItemActionResult => ({
   affected: dto.affected ?? 0,
   jobStatus: dto.jobStatus ?? null,
 });
+
+/**
+ * 첨부 재시도(BE1 8031360) — 끝난 문서에 매달린 DEAD_LETTER 첨부만. 끝난 잡은 RUNNING으로 다시 열린다.
+ * 대상이 많으면 202(백그라운드)로 `accepted:true` + `estimated`만 온다. PENDING·CANCELLED·비밀 파기 잡은 409.
+ */
+export async function retryMigrationBlobs(id: string, selection: MigrationBlobRetrySelection): Promise<MigrationBlobRetryResult> {
+  const dto = await json<{
+    accepted?: boolean;
+    estimated?: number;
+    affectedBlobs?: number;
+    affectedItems?: number;
+    jobStatus?: MigrationBlobRetryResult["jobStatus"];
+  }>(
+    await postJson(`${base(id)}/blobs/retry`, {
+      ...(selection.ids && selection.ids.length > 0 ? { ids: selection.ids.map(toBackendId) } : {}),
+      ...(selection.all ? { all: true } : {}),
+      ...(selection.errorCode ? { errorCode: selection.errorCode } : {}),
+    }),
+  );
+  return {
+    accepted: dto.accepted === true,
+    estimated: dto.estimated ?? 0,
+    affectedBlobs: dto.affectedBlobs ?? 0,
+    affectedItems: dto.affectedItems ?? 0,
+    jobStatus: dto.jobStatus ?? null,
+  };
+}
 
 /** 파기한 원본 비밀을 다시 넣는다(204). 비밀은 본문으로만 — 응답·저장에 다시 나오지 않는다. */
 export async function updateMigrationCredentials(id: string, secret: string): Promise<void> {
