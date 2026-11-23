@@ -30,6 +30,7 @@ const SearchAdminPage = lazy(() => import("../features/wiki/pages/SearchAdminPag
 const OrgAdminPage = lazy(() => import("../features/wiki/pages/OrgAdminPage").then((m) => ({ default: m.OrgAdminPage })));
 const SpaceAuditAdminPage = lazy(() => import("../features/wiki/pages/SpaceAuditAdminPage").then((m) => ({ default: m.SpaceAuditAdminPage })));
 const MigrationsAdminPage = lazy(() => import("../features/wiki/pages/MigrationsAdminPage").then((m) => ({ default: m.MigrationsAdminPage })));
+const MigrationNewPage = lazy(() => import("../features/wiki/pages/MigrationNewPage").then((m) => ({ default: m.MigrationNewPage })));
 const MigrationJobPage = lazy(() => import("../features/wiki/pages/MigrationJobPage").then((m) => ({ default: m.MigrationJobPage })));
 const TrashPage = lazy(() => import("../features/wiki/pages/TrashPage").then((m) => ({ default: m.TrashPage })));
 const ArchivePage = lazy(() => import("../features/wiki/pages/ArchivePage").then((m) => ({ default: m.ArchivePage })));
@@ -158,6 +159,7 @@ export function App() {
             <Route path="/admin/audit" element={<SpaceAuditAdminPage />} />
             {/* 컨플루언스 DC 이관(M1) — 전역 관리자 전용(서버가 판정). 목록+새 잡, 그리고 잡 상세 */}
             <Route path="/admin/migrations" element={<MigrationsAdminPage />} />
+            <Route path="/admin/migrations/new" element={<MigrationNewPage />} />
             <Route path="/admin/migrations/:jobId" element={<MigrationJobPage />} />
           </>
         )}

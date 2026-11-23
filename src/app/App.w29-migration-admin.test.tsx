@@ -5,8 +5,9 @@ import { renderApp, seedOrgState } from "./testUtils";
 import { __resetForTest } from "../features/wiki/store/wikiStore";
 import { createSeedData } from "../mock/seed";
 // 폴링 테스트의 가짜 타이머는 지연 라우트의 모듈 로드까지 기다리지 않는다.
-// 상세 화면을 미리 읽고, 아래에서는 실제 화면 전환과 잡 상태를 그대로 검증한다.
+// 상세·마법사 화면을 미리 읽고, 아래에서는 실제 화면 전환과 잡 상태를 그대로 검증한다.
 import "../features/wiki/pages/MigrationJobPage";
+import "../features/wiki/pages/MigrationNewPage";
 
 beforeEach(() => {
   localStorage.clear();
@@ -20,22 +21,20 @@ afterEach(() => {
 });
 
 /**
- * 컨플루언스 DC 마이그레이션 관리(W29, M1) — `/admin/migrations`.
+ * 컨플루언스 DC 마이그레이션 관리(W29, M1 → WIKI-2 마법사) — `/admin/migrations`.
  *
- * 목업은 고정 시나리오다: 발견 12건 → 폴링마다 3건씩 → 경고 2종(`MACRO_OPAQUE`·
- * `ATTACHMENT_NOT_COPIED`) + 데드레터 1건(`DC_NOT_FOUND`).
+ * 목업 SMALL 시나리오: 발견 12건(비동기 — 첫 상태 폴링에 끝남) → 상태 폴링마다 3건씩 → 두 번째 폴링은
+ * 원본 속도 제한으로 한 틱 쉼 → 경고 2종(`MACRO_OPAQUE`·`ATTACHMENT_NOT_COPIED`) + 데드레터 1건(`DC_NOT_FOUND`).
+ * 데드레터가 남으면 잡은 FAILED(누락)로 끝나고, 재시도·건너뛰면 경고 완료가 된다.
  *
- * 파이프라인 테스트는 **가짜 타이머**로 5초 폴링을 흘려보낸다. 실제 시계를 기다리면 한 바퀴에
- * 20초가 걸리고 느린 CI에서 몇 틱이 지났는지가 달라진다. 대신 가짜 타이머 아래에서는
- * `findBy*`(내부적으로 waitFor가 실시간을 기다린다)를 쓰지 않는다 — 클릭 뒤에는 `settle()`로
- * 스토어 promise를 직접 풀고 `getBy*`로 확인한다.
+ * 파이프라인 테스트는 **가짜 타이머**로 5초 폴링을 흘려보낸다. 가짜 타이머 아래에서는 `findBy*`를 쓰지
+ * 않는다 — 클릭 뒤에는 `settle()`로 스토어 promise를 직접 풀고 `getBy*`로 확인한다.
  */
 
 const SPACE_KEY = "DOCS";
 
-/** 클릭이 부른 스토어 promise가 다 풀리고 화면이 다시 그려질 때까지. 두 타이머 모드에서 모두 동작한다. */
 async function settle() {
-  for (let hop = 0; hop < 3; hop += 1) {
+  for (let hop = 0; hop < 4; hop += 1) {
     await act(async () => {
       if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
       else await new Promise((resolve) => setTimeout(resolve, 0));
@@ -43,7 +42,6 @@ async function settle() {
   }
 }
 
-/** 폴링 한 번(5초) 분량을 흘려보낸다. 돌아온 뒤에는 화면이 이미 갱신돼 있다. */
 async function pollOnce() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(5000);
@@ -51,46 +49,66 @@ async function pollOnce() {
   await settle();
 }
 
+/** 진행률 판의 페이지 줄 — "페이지" 라벨 뒤 숫자 문장. */
+function pagesLine(): string {
+  const label = screen.getByText("페이지", { selector: ".migration-progress-label" });
+  return label.parentElement!.textContent!.replace(/^페이지/, "");
+}
+
 /**
- * 새 잡 폼을 채워 상세 화면까지 간다.
- *
- * 긴 문자열은 `type`이 아니라 `paste`로 넣는다 — 가짜 타이머 아래에서 한 글자마다 타이머를 돌리면
- * 폼 하나 채우는 데 테스트 예산이 다 간다(실제로 20초 한도를 넘겼다). 여기서 검증하려는 것은
- * 키 입력이 아니라 파이프라인이다.
+ * 마법사로 DC 잡을 만들어 상세 화면까지 간다. 긴 문자열은 `paste`로 넣는다 — 가짜 타이머 아래에서 한 글자마다
+ * 타이머를 돌리면 테스트 예산이 다 간다. 여기서 검증하려는 것은 키 입력이 아니라 파이프라인이다.
  */
 async function createJob(user: ReturnType<typeof userEvent.setup>, mode: "시험 실행" | "실제 이관") {
+  await user.click(screen.getByRole("button", { name: "새 마이그레이션" }));
+  await settle();
+  await user.click(screen.getByRole("radio", { name: /컨플루언스 Data Center REST/ }));
+  await user.click(screen.getByRole("button", { name: "다음" }));
+  await settle();
+
   await user.click(screen.getByLabelText("원본 컨플루언스 주소"));
   await user.paste("https://confluence.example.com");
   await user.click(screen.getByLabelText("원본 스페이스 키"));
   await user.paste(SPACE_KEY);
   await user.click(screen.getByLabelText("접근 토큰(PAT)"));
   await user.paste("pat-secret");
-
-  await user.click(screen.getByRole("button", { name: /연결 확인/ }));
+  await user.click(screen.getByRole("button", { name: "다음" }));
   await settle();
-  expect(screen.getByText(/연결됨/)).toBeInTheDocument();
+
+  // 점검 단계에 들어오면 바로 돈다 — 원본 연결·스테이징·위키 저장소
+  expect(screen.getByText("점검을 통과했습니다.")).toBeInTheDocument();
+  const checks = screen.getByRole("table", { name: "점검 결과" });
+  expect(within(checks).getByText(/연결됨 — 스페이스 "제품 문서" · 페이지 12건/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "다음" }));
+  await settle();
 
   await user.click(screen.getByRole("combobox", { name: "대상 스페이스" }));
   await settle();
   await user.click(screen.getByRole("option", { name: /개발 위키/ }));
   await settle();
+  await user.click(screen.getByRole("button", { name: "다음" }));
+  await settle();
 
-  if (mode === "실제 이관") {
-    await user.click(screen.getByRole("radio", { name: /실제 이관/ }));
-  }
+  if (mode === "실제 이관") await user.click(screen.getByRole("radio", { name: /실제 이관/ }));
+  await user.click(screen.getByRole("button", { name: "다음" }));
+  await settle();
   await user.click(screen.getByRole("button", { name: /마이그레이션 만들기/ }));
   await settle();
   expect(screen.getByRole("heading", { level: 1, name: `${SPACE_KEY} 이관` })).toBeInTheDocument();
 }
 
-/** 발견 → 시작까지 몰아서. 각 테스트가 여기서부터 자기 관심사를 본다. */
 async function discoverAndStart(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /원본 발견/ }));
   await settle();
-  expect(screen.getByText("완료 0 / 전체 12건 (0%)")).toBeInTheDocument();
+  expect(pagesLine()).toBe("0 / 12건 (0%)");
 
   await user.click(screen.getByRole("button", { name: /^시작/ }));
   await settle();
+}
+
+/** 시작 뒤 끝까지: 3 → (속도 제한) → 6 → 9 → 12. */
+async function runToEnd() {
+  for (let tick = 0; tick < 4; tick += 1) await pollOnce();
 }
 
 function pipelineUser() {
@@ -98,19 +116,24 @@ function pipelineUser() {
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 }
 
-describe("W29 마이그레이션 관리 — 새 잡", () => {
-  it("연결 확인이 원본 스페이스 이름과 페이지 수를 알린다", async () => {
+describe("W29 마이그레이션 관리 — 새 잡(마법사)", () => {
+  it("단계마다 필요한 값이 차기 전에는 다음으로 가지 못한다", async () => {
     const user = userEvent.setup();
-    renderApp("/admin/migrations");
-    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
+    renderApp("/admin/migrations/new");
+    await screen.findByRole("heading", { level: 1, name: "새 마이그레이션" });
 
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /컨플루언스 Data Center REST/ }));
+    await user.click(screen.getByRole("button", { name: "다음" }));
+
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
     await user.type(screen.getByLabelText("원본 컨플루언스 주소"), "https://confluence.example.com");
     await user.type(screen.getByLabelText("원본 스페이스 키"), SPACE_KEY);
+    expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
     await user.type(screen.getByLabelText("접근 토큰(PAT)"), "pat-secret");
-    await user.click(screen.getByRole("button", { name: /연결 확인/ }));
-
-    expect(await screen.findByText(/제품 문서/)).toBeInTheDocument();
-    expect(screen.getByText(/페이지 12건/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "다음" })).toBeEnabled();
+    // 아직 가 보지 않은 단계로는 건너뛰지 못한다
+    expect(screen.getByRole("button", { name: "대상" })).toBeDisabled();
   });
 
   /** 토큰은 가려서 받는다 — 어깨너머로 읽히면 관리자 자격 증명 하나가 통째로 샌다. */
@@ -119,31 +142,19 @@ describe("W29 마이그레이션 관리 — 새 잡", () => {
     renderApp("/admin/migrations");
     await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
 
+    await user.click(screen.getByRole("button", { name: "새 마이그레이션" }));
+    await user.click(await screen.findByRole("radio", { name: /컨플루언스 Data Center REST/ }));
+    await user.click(screen.getByRole("button", { name: "다음" }));
     expect(screen.getByLabelText("접근 토큰(PAT)")).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("link", { name: /마이그레이션 목록/ }));
+    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
 
     await createJob(user, "시험 실행");
 
     expect(document.body.textContent).not.toContain("pat-secret");
   });
 
-  it("주소·키·토큰이 다 차기 전에는 연결 확인도 만들기도 못 누른다", async () => {
-    const user = userEvent.setup();
-    renderApp("/admin/migrations");
-    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
-
-    expect(screen.getByRole("button", { name: /연결 확인/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /마이그레이션 만들기/ })).toBeDisabled();
-
-    await user.type(screen.getByLabelText("원본 컨플루언스 주소"), "https://confluence.example.com");
-    await user.type(screen.getByLabelText("원본 스페이스 키"), SPACE_KEY);
-    await user.type(screen.getByLabelText("접근 토큰(PAT)"), "pat-secret");
-
-    expect(screen.getByRole("button", { name: /연결 확인/ })).toBeEnabled();
-    // 대상 스페이스를 고르기 전에는 여전히 만들 수 없다
-    expect(screen.getByRole("button", { name: /마이그레이션 만들기/ })).toBeDisabled();
-  });
-
-  it("만든 잡이 목록에 남는다", async () => {
+  it("만든 잡이 목록에 원본 종류·상태 아이콘과 함께 남는다", async () => {
     const user = userEvent.setup();
     renderApp("/admin/migrations");
     await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
@@ -155,11 +166,14 @@ describe("W29 마이그레이션 관리 — 새 잡", () => {
     const table = await screen.findByRole("table", { name: "마이그레이션 잡" });
     expect(within(table).getByText(SPACE_KEY)).toBeInTheDocument();
     expect(within(table).getByText("시험 실행")).toBeInTheDocument();
+    expect(within(table).getByText("컨플루언스 DC REST")).toBeInTheDocument();
+    // 값은 아이콘 + 텍스트 — 상태 칸에 아이콘(svg)이 함께 있다
+    expect(within(table).getByText("대기").querySelector("svg")).not.toBeNull();
   });
 });
 
 describe("W29 마이그레이션 관리 — 파이프라인", () => {
-  it("발견 → 시작 → 진행률 갱신 → 보고서·데드레터를 한 화면에서 본다", async () => {
+  it("발견 → 시작 → 속도 제한 배지 → 진행률 → 데드레터가 남아 실패로 끝난다", async () => {
     const user = pipelineUser();
     renderApp("/admin/migrations");
     await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
@@ -168,134 +182,166 @@ describe("W29 마이그레이션 관리 — 파이프라인", () => {
 
     // 발견 전에는 시작할 것이 없다
     expect(screen.getByRole("button", { name: /^시작/ })).toBeDisabled();
-    expect(screen.getByText("완료 0 / 전체 0건 (0%)")).toBeInTheDocument();
+    expect(pagesLine()).toBe("0 / 0건 (0%)");
 
     await discoverAndStart(user);
-    // 발견하면 원본 이름이 채워진다
-    expect(screen.getByText("제품 문서")).toBeInTheDocument();
-    expect(screen.getByText("완료 3 / 전체 12건 (25%)")).toBeInTheDocument();
-    expect(screen.getByText("진행 중")).toBeInTheDocument();
+    expect(screen.getByText("제품 문서", { exact: false })).toBeInTheDocument();
+    expect(pagesLine()).toBe("3 / 12건 (25%)");
+    expect(screen.getAllByText("진행 중", { selector: ".migration-value" }).length).toBeGreaterThan(0);
 
-    // 5초 폴링이 한 틱씩 진행시킨다
+    // 두 번째 폴링 — 원본이 429를 줘 한 틱 쉰다. 배지가 남은 시간을 센다.
     await pollOnce();
-    expect(screen.getByText("완료 6 / 전체 12건 (50%)")).toBeInTheDocument();
-    await pollOnce();
-    expect(screen.getByText("완료 9 / 전체 12건 (75%)")).toBeInTheDocument();
-    await pollOnce();
-    expect(screen.getByText("완료 11 / 전체 12건 (92%) · 데드레터 1건")).toBeInTheDocument();
-
-    // 손실 보고서 — 심각도순, code별 건수, 대표 위치
-    const issues = screen.getByRole("table", { name: "손실 보고서" });
-    expect(within(issues).getByText("ATTACHMENT_NOT_COPIED")).toBeInTheDocument();
-    expect(within(issues).getByText("MACRO_OPAQUE")).toBeInTheDocument();
-    expect(within(issues).getByText("macro:jira")).toBeInTheDocument();
-
-    // 데드레터 표 — 항목과 오류 코드
-    const dead = screen.getByRole("table", { name: "데드레터" });
-    expect(within(dead).getByText("100012")).toBeInTheDocument();
-    expect(within(dead).getByText("DC_NOT_FOUND")).toBeInTheDocument();
-
-    // 완료했으니 대상 스페이스로 갈 수 있다("열기"까지 붙여야 셸의 같은 이름과 갈린다)
-    expect(screen.getByRole("link", { name: "개발 위키 열기" })).toHaveAttribute("href", "/spaces/sp1");
-  });
-
-  /** 끝난 뒤에도 계속 물으면 서버만 두드린다 — 완료 상태에서는 폴링이 멈춰야 한다. */
-  it("완료한 뒤에는 더 폴링하지 않는다", async () => {
-    const user = pipelineUser();
-    renderApp("/admin/migrations");
-    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
-
-    await createJob(user, "실제 이관");
-    await discoverAndStart(user);
-    for (let tick = 0; tick < 3; tick += 1) await pollOnce();
-    expect(screen.getByText("완료 11 / 전체 12건 (92%) · 데드레터 1건")).toBeInTheDocument();
+    expect(screen.getByText(/원본이 속도를 제한 중 — 45초 후 재개/)).toBeInTheDocument();
+    expect(pagesLine()).toBe("3 / 12건 (25%)");
 
     await pollOnce();
+    expect(screen.queryByText(/원본이 속도를 제한 중/)).not.toBeInTheDocument();
+    expect(pagesLine()).toBe("6 / 12건 (50%)");
     await pollOnce();
+    expect(pagesLine()).toBe("9 / 12건 (75%)");
+    await pollOnce();
+    expect(pagesLine()).toBe("11 / 12건 (91%) · 데드레터 1건");
+    expect(screen.getByText("실패", { selector: ".migration-value" })).toBeInTheDocument();
+    // 데드레터가 남은 잡은 "끝났다"고 대상 스페이스로 안내하지 않는다
+    expect(screen.queryByText(/이관이 끝났습니다/)).not.toBeInTheDocument();
 
-    expect(screen.getByText("완료 11 / 전체 12건 (92%) · 데드레터 1건")).toBeInTheDocument();
-    // 끝난 잡은 취소할 것도 없다 — "더 이상 움직이지 않는다"가 버튼으로도 드러난다
-    expect(screen.getByRole("button", { name: /취소/ })).toBeDisabled();
-  });
-
-  it("취소하면 진행이 멈춘다", async () => {
-    const user = pipelineUser();
-    renderApp("/admin/migrations");
-    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
-
-    await createJob(user, "실제 이관");
-    await discoverAndStart(user);
-    expect(screen.getByText("완료 3 / 전체 12건 (25%)")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /취소/ }));
+    // 실패 항목 탭 — 키셋으로 데드레터를 읽는다
+    await user.click(screen.getByRole("tab", { name: "실패 항목" }));
     await settle();
-    expect(screen.getByText("취소됨")).toBeInTheDocument();
+    const items = screen.getByRole("table", { name: "이관 항목" });
+    expect(within(items).getByText("100012")).toBeInTheDocument();
+    expect(within(items).getByText("DC_NOT_FOUND")).toBeInTheDocument();
+
+    // 이슈 탭 — 심각도순, 코드별 건수
+    await user.click(screen.getByRole("tab", { name: "이슈" }));
+    await settle();
+    const issues = screen.getByRole("table", { name: "이슈 집계" });
+    const codes = within(issues)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[1].textContent);
+    expect(codes).toEqual(["DC_NOT_FOUND", "ATTACHMENT_NOT_COPIED", "MACRO_OPAQUE"]);
+    await user.click(screen.getByRole("button", { name: "MACRO_OPAQUE 표본 보기" }));
+    await settle();
+    expect(within(screen.getByRole("table", { name: "MACRO_OPAQUE 표본" })).getByText("macro:jira")).toBeInTheDocument();
+  });
+
+  /** 끝난 뒤에도 계속 물으면 서버만 두드린다 — 끝난 상태에서는 폴링이 멈춰야 한다. */
+  it("끝난 뒤에는 더 폴링하지 않는다", async () => {
+    const user = pipelineUser();
+    renderApp("/admin/migrations");
+    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
+
+    await createJob(user, "실제 이관");
+    await discoverAndStart(user);
+    await runToEnd();
+    expect(pagesLine()).toBe("11 / 12건 (91%) · 데드레터 1건");
 
     await pollOnce();
     await pollOnce();
-    expect(screen.getByText("완료 3 / 전체 12건 (25%)")).toBeInTheDocument();
+
+    expect(pagesLine()).toBe("11 / 12건 (91%) · 데드레터 1건");
+    expect(screen.getByText("남은 시간").nextElementSibling?.textContent).toBe("끝남");
+    // 끝난 잡은 취소할 것도 없다 — "더 이상 움직이지 않는다"가 버튼으로도 드러난다
+    expect(screen.getByRole("button", { name: /^취소/ })).toBeDisabled();
+  });
+
+  it("취소는 확인을 받고, 취소하면 진행이 멈춘다", async () => {
+    const user = pipelineUser();
+    renderApp("/admin/migrations");
+    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
+
+    await createJob(user, "실제 이관");
+    await discoverAndStart(user);
+    expect(pagesLine()).toBe("3 / 12건 (25%)");
+
+    await user.click(screen.getByRole("button", { name: /^취소/ }));
+    await settle();
+    const dialog = screen.getByRole("dialog", { name: "이관을 취소할까요?" });
+    await user.click(within(dialog).getByRole("button", { name: "이관 취소" }));
+    await settle();
+    expect(screen.getByText("취소됨", { selector: ".migration-value" })).toBeInTheDocument();
+
+    await pollOnce();
+    await pollOnce();
+    expect(pagesLine()).toBe("3 / 12건 (25%)");
   });
 
   /**
-   * 링크 정리 실패는 항목 표에도 손실 보고서에도 없다 — 여기서 안 보여주면 화면 어디에도 없다.
+   * 링크 정리 실패는 항목 표에도 이슈 집계에도 없다 — 여기서 안 보여주면 화면 어디에도 없다.
    * 대개 빈 목록이라 없을 때는 섹션째 그리지 않는다.
    */
-  it("잡 이슈는 있을 때만 뜨고, 링크 정리를 다시 돌리면 사라진다", async () => {
+  it("잡 이슈는 있을 때만 뜨고, 링크 정리를 다시 돌리면 사라진다 — 다시 눌러도 0건", async () => {
     const user = pipelineUser();
     renderApp("/admin/migrations");
     await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
 
     await createJob(user, "실제 이관");
-    // 끝나기 전에는 잡 이슈도, 링크 정리 버튼도 없다
     expect(screen.queryByRole("table", { name: "잡 이슈" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /링크 정리 다시 실행/ })).not.toBeInTheDocument();
 
     await discoverAndStart(user);
-    expect(screen.queryByRole("button", { name: /링크 정리 다시 실행/ })).not.toBeInTheDocument();
-    for (let tick = 0; tick < 3; tick += 1) await pollOnce();
+    await runToEnd();
 
     const jobIssues = screen.getByRole("table", { name: "잡 이슈" });
     expect(within(jobIssues).getByText("LINK_FIXUP_FAILED")).toBeInTheDocument();
     expect(within(jobIssues).getByText("page:1042")).toBeInTheDocument();
-    expect(within(jobIssues).getByText("옮긴 뒤 문서 사이 링크를 고치지 못했습니다")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /링크 정리 다시 실행/ }));
     await settle();
-
-    expect(await screen.findByText("링크 정리: 1건 갱신, 0건 실패")).toBeInTheDocument();
+    expect(screen.getByText("링크 정리: 1건 갱신, 0건 실패")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "잡 이슈" })).not.toBeInTheDocument();
-  });
-
-  /** 다시 눌러도 안전한 작업이다 — 고칠 것이 없으면 0건으로 돌아오고 그것이 정상이다. */
-  it("링크 정리를 다시 눌러도 안전하다 — 두 번째는 0건", async () => {
-    const user = pipelineUser();
-    renderApp("/admin/migrations");
-    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
-
-    await createJob(user, "실제 이관");
-    await discoverAndStart(user);
-    for (let tick = 0; tick < 3; tick += 1) await pollOnce();
 
     await user.click(screen.getByRole("button", { name: /링크 정리 다시 실행/ }));
     await settle();
-    await user.click(screen.getByRole("button", { name: /링크 정리 다시 실행/ }));
-    await settle();
-
-    expect(await screen.findByText("링크 정리: 0건 갱신, 0건 실패")).toBeInTheDocument();
+    expect(screen.getByText("링크 정리: 0건 갱신, 0건 실패")).toBeInTheDocument();
   });
 
-  /** 시험 실행은 문서를 만들지 않는다 — 갈 곳이 없는데 링크를 띄우면 거짓말이다. */
-  it("시험 실행은 완료해도 대상 스페이스 링크를 띄우지 않는다", async () => {
-    const user = pipelineUser();
-    renderApp("/admin/migrations");
-    await screen.findByRole("heading", { level: 1, name: "마이그레이션" });
+  /** 데드레터를 재시도해 풀면 완료(변환 경고만으로는 경고 완료가 아니다) — 실제 이관만 대상 스페이스 링크를 띄운다(시험 실행은 갈 곳이 없다). */
+  it("데드레터를 재시도하면 완료가 되고, 실제 이관만 대상 스페이스로 안내한다", async () => {
+    for (const mode of ["실제 이관", "시험 실행"] as const) {
+      localStorage.setItem("wiki.v1", JSON.stringify(createSeedData()));
+      __resetForTest();
+      const user = pipelineUser();
+      const view = renderApp("/admin/migrations");
+      await settle();
 
-    await createJob(user, "시험 실행");
-    await discoverAndStart(user);
-    for (let tick = 0; tick < 3; tick += 1) await pollOnce();
+      await createJob(user, mode);
+      await discoverAndStart(user);
+      await runToEnd();
 
-    expect(screen.getByText("완료 11 / 전체 12건 (92%) · 데드레터 1건")).toBeInTheDocument();
-    expect(screen.queryByText(/이관이 끝났습니다/)).not.toBeInTheDocument();
+      // 마법사 기본값대로 끝나면서 원본 비밀을 파기했다 — 재시도 전에 다시 넣는다
+      const credentials = screen.getByRole("form", { name: "원본 자격증명 다시 넣기" });
+      await user.click(within(credentials).getByLabelText("원본 자격증명(토큰·비밀 키)"));
+      await user.paste("pat-again");
+      await user.click(within(credentials).getByRole("button", { name: "다시 넣기" }));
+      await settle();
+      expect(screen.getByText("원본 자격증명을 다시 넣었습니다")).toBeInTheDocument();
+      expect(screen.queryByRole("form", { name: "원본 자격증명 다시 넣기" })).not.toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("pat-again");
+
+      await user.click(screen.getByRole("tab", { name: "실패 항목" }));
+      await settle();
+      await user.click(screen.getByRole("checkbox", { name: "100012 선택" }));
+      await user.click(screen.getByRole("button", { name: /선택 재시도/ }));
+      await settle();
+      expect(screen.getByText("1건을 다시 시도합니다")).toBeInTheDocument();
+      // 재시도로 다시 돈다 → 다음 폴링에 풀린다
+      await pollOnce();
+      // 변환 경고만 남았다 — 문서·첨부 데드레터도 건너뜀도 없으니 완료(BE1 마감 규칙)
+      expect(screen.queryByText("실패", { selector: ".migration-value" })).not.toBeInTheDocument();
+      expect(screen.queryByText("경고와 함께 완료", { selector: ".migration-value" })).not.toBeInTheDocument();
+      expect(screen.getAllByText("완료", { selector: ".migration-value" }).length).toBeGreaterThan(0);
+      expect(pagesLine()).toBe("12 / 12건 (100%)");
+
+      if (mode === "실제 이관") {
+        expect(screen.getByRole("link", { name: "개발 위키 열기" })).toHaveAttribute("href", "/spaces/sp1");
+      } else {
+        expect(screen.queryByText(/이관이 끝났습니다/)).not.toBeInTheDocument();
+      }
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -303,9 +349,7 @@ describe("W29 마이그레이션 관리 — 접근", () => {
   it("없는 잡을 열면 그 사실을 알린다", async () => {
     renderApp("/admin/migrations/없는잡");
 
-    expect(
-      await screen.findByRole("heading", { name: "마이그레이션을 불러올 수 없습니다" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "마이그레이션을 불러올 수 없습니다" })).toBeInTheDocument();
   });
 
   /**

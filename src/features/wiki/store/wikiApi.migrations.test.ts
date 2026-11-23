@@ -198,7 +198,8 @@ describe("wikiApi 마이그레이션 — 잡", () => {
     const { cancelMigrationJob, discoverMigrationJob, getMigrationJob, startMigrationJob } =
       await import("./wikiApi");
 
-    expect(await discoverMigrationJob("42")).toEqual({ discovered: 12, enqueued: 12, skipped: 0 });
+    // 구버전(동기) 서버는 state를 주지 않는다 — 이미 끝난 것으로 읽는다.
+    expect(await discoverMigrationJob("42")).toEqual({ discovered: 12, enqueued: 12, skipped: 0, state: "DONE" });
     expect(spy.mock.calls[0][0]).toBe("/api/migration/42/discover");
     expect(spy.mock.calls[0][1]).toMatchObject({ method: "POST" });
 

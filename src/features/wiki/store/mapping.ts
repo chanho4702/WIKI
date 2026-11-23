@@ -4,7 +4,18 @@ import type {
   AlmRegistryValue,
   AlmStatusKind,
   Comment,
+  MigrationArchiveListing,
+  MigrationBlob,
   MigrationDeadLetter,
+  MigrationDeleteCandidate,
+  MigrationIssueCount,
+  MigrationIssueSample,
+  MigrationJobOptions,
+  MigrationJobStatusView,
+  MigrationPreflightResult,
+  MigrationReconciliation,
+  MigrationRun,
+  MigrationTrackCounts,
   MigrationIssueSummary,
   MigrationItem,
   MigrationItemStatus,
@@ -254,10 +265,15 @@ export function mapComment(dto: CommentDto): Comment {
 // 집계 맵의 키(PENDING·EXTRACT…)는 enum 이름 그대로 통과시킨다.
 
 export interface MigrationSourceDto {
-  baseUrl: string;
-  spaceKey: string;
+  /** DC REST 원본만 채워진다 — 아카이브·노션 원본은 null(WIKI-2). */
+  baseUrl?: string | null;
+  spaceKey?: string | null;
   spaceName?: string | null;
   discoveredCount?: number | null;
+  /** WIKI-2 — 아카이브 원본 위치(자격증명 없음). */
+  location?: { kind?: "MOUNT" | "S3" | null; path?: string | null; uri?: string | null } | null;
+  hasCredentials?: boolean | null;
+  credentialsForgotten?: boolean | null;
 }
 
 export interface MigrationJobDto {
@@ -276,6 +292,9 @@ export interface MigrationJobDto {
   counts?: { byStatus?: Record<string, number>; byStage?: Record<string, number> } | null;
   /** 잡 단위 손실. 서버는 항상 배열(대개 빈 배열)을 주지만 구버전 응답에는 필드가 없다. */
   jobIssues?: MigrationJobIssue[] | null;
+  /** WIKI-2 — 서버가 아직 싣지 않으면 없다(화면은 "모름"). */
+  options?: MigrationJobOptions | null;
+  location?: { kind?: "MOUNT" | "S3" | null; path?: string | null; uri?: string | null } | null;
 }
 
 export interface MigrationJobSummaryDto {
@@ -320,7 +339,8 @@ export interface MigrationReportDto {
 }
 
 export function mapMigrationSource(dto: MigrationSourceDto | null | undefined): MigrationSourceSummary | null {
-  if (!dto) return null;
+  // 아카이브·노션 원본은 주소·키가 없다 — DC 요약으로 보이면 "null 이관" 같은 제목이 뜬다.
+  if (!dto || !dto.baseUrl || !dto.spaceKey) return null;
   return {
     baseUrl: dto.baseUrl,
     spaceKey: dto.spaceKey,
@@ -353,7 +373,16 @@ export function mapMigrationJob(dto: MigrationJobDto): MigrationJob {
       sourcePath: issue.sourcePath,
       occurrences: issue.occurrences ?? 0,
     })),
+    options: dto.options ?? null,
+    location: mapLocation(dto.source?.location ?? dto.location),
+    credentialsForgotten: dto.source?.credentialsForgotten === true,
   };
+}
+
+function mapLocation(
+  loc: { kind?: "MOUNT" | "S3" | null; path?: string | null; uri?: string | null } | null | undefined,
+): MigrationJob["location"] {
+  return loc?.kind ? { kind: loc.kind, path: loc.path ?? null, uri: loc.uri ?? null } : null;
 }
 
 export function mapMigrationJobSummary(dto: MigrationJobSummaryDto): MigrationJobSummary {
@@ -404,6 +433,362 @@ export function mapMigrationReport(dto: MigrationReportDto): MigrationReport {
     deadLetters: (dto.deadLetters ?? []).map(mapMigrationDeadLetter),
   };
 }
+
+// ── 이관 WIKI-2(2TB+) — 상태·이슈·첨부·점검·대조 ───────────────────────────────
+// 서버가 필드를 빼도(0인 집계 키·첫 스냅샷 전 progress·DC가 아닌 throttle) 화면이 깨지지 않게 하나씩 접는다.
+// 커서(nextAfter)는 숫자로 오지만 화면에는 불투명한 문자열로 넘긴다.
+
+type Num = number | null | undefined;
+const num = (v: Num): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const numOrNull = (v: Num): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const cursor = (v: number | string | null | undefined): string | null =>
+  v === null || v === undefined ? null : String(v);
+const idOrNull = (v: number | string | null | undefined): string | null =>
+  v === null || v === undefined ? null : String(v);
+
+export interface MigrationTrackCountsDto {
+  total?: number | null;
+  byStatus?: Record<string, number> | null;
+  byStage?: Record<string, number> | null;
+  bytesTotal?: number | null;
+  bytesDone?: number | null;
+}
+
+function mapTrack(dto: MigrationTrackCountsDto | null | undefined): MigrationTrackCounts {
+  return {
+    total: num(dto?.total),
+    byStatus: dto?.byStatus ?? {},
+    byStage: dto?.byStage ?? {},
+    bytesTotal: num(dto?.bytesTotal),
+    bytesDone: num(dto?.bytesDone),
+  };
+}
+
+/** `GET /{id}/status`. 모양은 계약 §E-1.3 — 느슨하게 받고 빠진 곳은 기본값으로 접는다. */
+export interface MigrationJobStatusDto {
+  id: number;
+  provider: MigrationProvider;
+  status: MigrationJobStatus;
+  pausedReason?: MigrationJobStatusView["pausedReason"];
+  discovery?: {
+    state?: MigrationJobStatusView["discovery"]["state"] | null;
+    error?: string | null;
+    startedAt?: string | null;
+    finishedAt?: string | null;
+    discovered?: number | null;
+  } | null;
+  pages?: MigrationTrackCountsDto | null;
+  blobs?: MigrationTrackCountsDto | null;
+  progress?: {
+    sampledAt?: string | null;
+    itemsDone?: number | null;
+    itemsTotal?: number | null;
+    bytesDone?: number | null;
+    bytesTotal?: number | null;
+    itemsPerSecondShort?: number | null;
+    itemsPerSecondLong?: number | null;
+    bytesPerSecondShort?: number | null;
+    bytesPerSecondLong?: number | null;
+    etaSeconds?: number | null;
+  } | null;
+  throttle?: { sourceRef?: string | null; pausedUntil?: string | null; rateFactor?: number | null } | null;
+  staging?: {
+    usedBytes?: number | null;
+    limitBytes?: number | null;
+    freeBytes?: number | null;
+    totalBytes?: number | null;
+    acceptingBytes?: boolean | null;
+  } | null;
+  issues?: { errors?: number | null; warnings?: number | null; infos?: number | null } | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+}
+
+export function mapMigrationStatus(dto: MigrationJobStatusDto): MigrationJobStatusView {
+  const p = dto.progress;
+  const st = dto.staging;
+  return {
+    id: toClientId(dto.id),
+    provider: dto.provider,
+    status: dto.status,
+    pausedReason: dto.pausedReason ?? null,
+    discovery: {
+      state: dto.discovery?.state ?? "IDLE",
+      error: dto.discovery?.error ?? null,
+      startedAt: dto.discovery?.startedAt ?? null,
+      finishedAt: dto.discovery?.finishedAt ?? null,
+      discovered: num(dto.discovery?.discovered),
+    },
+    pages: mapTrack(dto.pages),
+    blobs: mapTrack(dto.blobs),
+    progress: p
+      ? {
+          sampledAt: p.sampledAt ?? null,
+          itemsDone: num(p.itemsDone),
+          itemsTotal: num(p.itemsTotal),
+          bytesDone: num(p.bytesDone),
+          bytesTotal: num(p.bytesTotal),
+          itemsPerSecondShort: numOrNull(p.itemsPerSecondShort),
+          itemsPerSecondLong: numOrNull(p.itemsPerSecondLong),
+          bytesPerSecondShort: numOrNull(p.bytesPerSecondShort),
+          bytesPerSecondLong: numOrNull(p.bytesPerSecondLong),
+          etaSeconds: numOrNull(p.etaSeconds),
+        }
+      : null,
+    throttle: dto.throttle
+      ? {
+          sourceRef: dto.throttle.sourceRef ?? "",
+          pausedUntil: dto.throttle.pausedUntil ?? null,
+          rateFactor: numOrNull(dto.throttle.rateFactor),
+        }
+      : null,
+    staging: st
+      ? {
+          usedBytes: num(st.usedBytes),
+          limitBytes: num(st.limitBytes),
+          freeBytes: num(st.freeBytes),
+          totalBytes: num(st.totalBytes),
+          acceptingBytes: st.acceptingBytes ?? true,
+        }
+      : null,
+    issues: {
+      errors: num(dto.issues?.errors),
+      warnings: num(dto.issues?.warnings),
+      infos: num(dto.issues?.infos),
+    },
+    startedAt: dto.startedAt ?? null,
+    completedAt: dto.completedAt ?? null,
+  };
+}
+
+export interface MigrationIssuesDto {
+  summary?: Array<{
+    severity: MigrationIssueCount["severity"];
+    code: string;
+    rows?: number | null;
+    occurrences?: number | null;
+    overflow?: number | null;
+    total?: number | null;
+  }> | null;
+  samples?: Array<{
+    id: number;
+    itemId?: number | null;
+    severity: MigrationIssueSample["severity"];
+    code: string;
+    sourcePath?: string | null;
+    occurrences?: number | null;
+    createdAt?: string | null;
+  }> | null;
+  nextAfter?: number | string | null;
+}
+
+export function mapMigrationIssues(dto: MigrationIssuesDto): {
+  summary: MigrationIssueCount[];
+  samples: MigrationIssueSample[];
+  nextAfter: string | null;
+} {
+  return {
+    summary: (dto.summary ?? []).map((row) => ({
+      severity: row.severity,
+      code: row.code,
+      rows: num(row.rows),
+      occurrences: num(row.occurrences),
+      overflow: num(row.overflow),
+      // total이 없는 응답이면 표본 + 넘친 수로 센다.
+      total: typeof row.total === "number" ? row.total : num(row.rows) + num(row.overflow),
+    })),
+    samples: (dto.samples ?? []).map((row) => ({
+      id: toClientId(row.id),
+      itemId: idOrNull(row.itemId),
+      severity: row.severity,
+      code: row.code,
+      sourcePath: row.sourcePath ?? "",
+      occurrences: num(row.occurrences),
+      createdAt: row.createdAt ?? null,
+    })),
+    nextAfter: cursor(dto.nextAfter),
+  };
+}
+
+export interface MigrationBlobDto {
+  id: number;
+  itemId: number;
+  filename?: string | null;
+  mediaType?: string | null;
+  declaredSize?: number | null;
+  transferredBytes?: number | null;
+  stage?: string | null;
+  status: MigrationItemStatus;
+  retryCount?: number | null;
+  nextAttemptAt?: string | null;
+  targetAttachmentId?: number | string | null;
+  lastErrorCode?: string | null;
+}
+
+export function mapMigrationBlob(dto: MigrationBlobDto): MigrationBlob {
+  return {
+    id: toClientId(dto.id),
+    itemId: toClientId(dto.itemId),
+    filename: dto.filename ?? "",
+    mediaType: dto.mediaType ?? null,
+    declaredSize: numOrNull(dto.declaredSize),
+    transferredBytes: num(dto.transferredBytes),
+    stage: dto.stage ?? "TRANSFER",
+    status: dto.status,
+    retryCount: num(dto.retryCount),
+    nextAttemptAt: dto.nextAttemptAt ?? null,
+    targetAttachmentId: idOrNull(dto.targetAttachmentId),
+    lastErrorCode: dto.lastErrorCode ?? null,
+  };
+}
+
+export interface MigrationPreflightDto {
+  blocked?: boolean | null;
+  checks?: Array<{ code: string; level: MigrationPreflightResult["checks"][number]["level"]; message?: string | null }> | null;
+  fingerprint?: {
+    provider?: string | null;
+    format?: string | null;
+    supported?: boolean | null;
+    reason?: string | null;
+    details?: Record<string, string | number | boolean | null> | null;
+  } | null;
+}
+
+export function mapMigrationPreflight(dto: MigrationPreflightDto): MigrationPreflightResult {
+  const checks = (dto.checks ?? []).map((c) => ({ code: c.code, level: c.level, message: c.message ?? "" }));
+  const fp = dto.fingerprint;
+  return {
+    // blocked가 빠진 응답이어도 BLOCK 행이 하나라도 있으면 막는다 — 모르면 진행시키지 않는다.
+    blocked: dto.blocked === true || checks.some((c) => c.level === "BLOCK"),
+    checks,
+    fingerprint: fp
+      ? {
+          provider: fp.provider ?? null,
+          format: fp.format ?? "UNKNOWN",
+          supported: fp.supported === true,
+          reason: fp.reason ?? null,
+          details: Object.fromEntries(
+            Object.entries(fp.details ?? {})
+              .filter(([, v]) => v !== null && v !== undefined)
+              .map(([k, v]) => [k, String(v)]),
+          ),
+        }
+      : null,
+  };
+}
+
+export interface MigrationArchiveListDto {
+  rootConfigured?: boolean | null;
+  path?: string | null;
+  entries?: Array<{
+    name: string;
+    path: string;
+    type: "DIRECTORY" | "FILE";
+    sizeBytes?: number | null;
+    modifiedAt?: string | null;
+  }> | null;
+  truncated?: boolean | null;
+}
+
+export function mapMigrationArchives(dto: MigrationArchiveListDto): MigrationArchiveListing {
+  return {
+    rootConfigured: dto.rootConfigured !== false,
+    path: dto.path ?? "",
+    entries: (dto.entries ?? []).map((e) => ({
+      name: e.name,
+      path: e.path,
+      type: e.type,
+      sizeBytes: numOrNull(e.sizeBytes),
+      modifiedAt: e.modifiedAt ?? null,
+    })),
+    truncated: dto.truncated === true,
+  };
+}
+
+export interface MigrationReconciliationDto {
+  status?: MigrationReconciliation["status"] | null;
+  error?: string | null;
+  generatedAt?: string | null;
+  rows?: Array<{
+    metric: MigrationReconciliation["rows"][number]["metric"];
+    source?: number | null;
+    ledgerDone?: number | null;
+    ledgerDeadLetter?: number | null;
+    ledgerSkipped?: number | null;
+    wiki?: number | null;
+    gap?: number | null;
+  }> | null;
+  gapCount?: number | null;
+  explained?: boolean | null;
+}
+
+export function mapMigrationReconciliation(dto: MigrationReconciliationDto): MigrationReconciliation {
+  const rows = (dto.rows ?? []).map((r) => ({
+    metric: r.metric,
+    source: num(r.source),
+    ledgerDone: num(r.ledgerDone),
+    ledgerDeadLetter: num(r.ledgerDeadLetter),
+    ledgerSkipped: num(r.ledgerSkipped),
+    wiki: numOrNull(r.wiki),
+    gap: num(r.gap),
+  }));
+  const gapCount = typeof dto.gapCount === "number" ? dto.gapCount : rows.filter((r) => r.gap !== 0).length;
+  return {
+    // status가 없는 응답은 계산이 끝난 결과로 읽는다(동기 구현 호환).
+    status: dto.status ?? "READY",
+    error: dto.error ?? null,
+    generatedAt: dto.generatedAt ?? null,
+    rows,
+    gapCount,
+    explained: dto.explained ?? gapCount === 0,
+  };
+}
+
+export interface MigrationRunDto {
+  id: number;
+  type: MigrationRun["type"];
+  status: MigrationJobStatus;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  discovered?: number | null;
+  changed?: number | null;
+  deletedCandidates?: number | null;
+}
+
+export function mapMigrationRun(dto: MigrationRunDto): MigrationRun {
+  return {
+    id: toClientId(dto.id),
+    type: dto.type,
+    status: dto.status,
+    startedAt: dto.startedAt ?? null,
+    completedAt: dto.completedAt ?? null,
+    discovered: num(dto.discovered),
+    changed: num(dto.changed),
+    deletedCandidates: num(dto.deletedCandidates),
+  };
+}
+
+export interface MigrationDeleteCandidateDto {
+  id: number;
+  externalObjectId: string;
+  title?: string | null;
+  targetPageId?: number | string | null;
+  status: MigrationDeleteCandidate["status"];
+  detectedAt?: string | null;
+}
+
+export function mapMigrationDeleteCandidate(dto: MigrationDeleteCandidateDto): MigrationDeleteCandidate {
+  return {
+    id: toClientId(dto.id),
+    externalObjectId: dto.externalObjectId,
+    title: dto.title ?? null,
+    targetPageId: idOrNull(dto.targetPageId),
+    status: dto.status,
+    detectedAt: dto.detectedAt ?? null,
+  };
+}
+
+export { cursor as migrationCursor };
 
 // ── ALM 이슈 카드(W3 스마트 링크) ──────────────────────────────────────────────
 // 다른 제품(alm-backend)의 응답이라 모양을 믿지 않는다 — 키·제목이 없는 항목은 버리고(그 링크는

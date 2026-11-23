@@ -1,99 +1,137 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Banner, Button, EmptyState, Lozenge, Table, useToast } from "@chanho/react";
-import { Ban, ArrowLeft, DatabaseBackup, Link2, Play, Search } from "lucide-react";
+import { Banner, Button, ConfirmDialog, EmptyState, Table, Tabs, TextField, useToast } from "@chanho/react";
+import { ArrowLeft, Ban, DatabaseBackup, KeyRound, Link2, Pause, Play, Search } from "lucide-react";
 import { SettingsHeader } from "../components/SettingsItem";
-import type { MigrationJob, MigrationReport, Space } from "../store/types";
+import type { MigrationJob, MigrationJobStatusView, Space } from "../store/types";
 import {
   cancelMigrationJob,
   discoverMigrationJob,
   getMigrationJob,
-  getMigrationReport,
+  getMigrationStatus,
   listSpaces,
+  pauseMigrationJob,
   rerunMigrationLinkFixup,
+  resumeMigrationJob,
   startMigrationJob,
+  updateMigrationCredentials,
 } from "../store/wikiStore";
-import {
-  issueCodeLabel,
-  itemStatusLabel,
-  jobStatusAppearance,
-  jobStatusLabel,
-  modeLabel,
-  severityLabel,
-  severityRank,
-  stageLabel,
-} from "../lib/migrationLabels";
+import { formatBytes, formatCount, formatDuration, secondsUntil } from "../lib/migrationFormat";
+import { isFinishedJob, issueCodeLabel, modeLabel, providerLabel } from "../lib/migrationLabels";
 import { SettingsSkeleton } from "../components/WikiSkeleton";
+import { JobStatusValue, SeverityValue } from "../components/migration/MigrationValue";
+import { MigrationProgressPanel } from "../components/migration/MigrationProgressPanel";
+import { MigrationOverviewTab } from "../components/migration/MigrationOverviewTab";
+import { MigrationIssuesTab } from "../components/migration/MigrationIssuesTab";
+import { MigrationItemsTab } from "../components/migration/MigrationItemsTab";
+import { MigrationBlobsTab } from "../components/migration/MigrationBlobsTab";
+import { MigrationReconciliationTab } from "../components/migration/MigrationReconciliationTab";
+import { MigrationRunsTab } from "../components/migration/MigrationRunsTab";
 
 /**
- * 마이그레이션 상세(`/admin/migrations/:jobId`, M1).
+ * 마이그레이션 상세(`/admin/migrations/:jobId`, M1 → WIKI-2).
  *
- * 원본 요약 → 발견 → 시작 → 진행률 → 보고서 → 데드레터가 한 화면에서 이어진다. 잡이 도는 동안만
- * 5초마다 다시 묻고(끝난 뒤에도 계속 물으면 서버만 두드린다) 화면을 떠나면 멈춘다.
- *
- * 잡과 보고서는 **같은 틱에서 함께** 읽는다 — 따로 폴링하면 진행률과 손실 집계가 서로 다른
- * 시점을 가리켜 "완료 12건인데 보고서는 9건"처럼 보인다.
+ * 폴링은 **`/status` 하나만** 5초마다(AC-F.1) — 잡이 돌거나 일시정지 중이거나 원본 확인이 도는 동안만, 그리고
+ * 탭이 보일 때만 묻는다(document.hidden이면 멈추고 돌아오면 바로 한 번 묻는다). 탭 데이터(항목·이슈·첨부·대조)는
+ * 탭을 열 때만 키셋으로 읽는다 — 300만 항목 잡에서 상세를 열어 둬도 서버가 집계 테이블 외에는 일하지 않는다.
  */
 
-/** 진행 중일 때만 짧게 다시 묻는다. */
 const POLL_MS = 5000;
 
-/**
- * 집계는 group-by 결과라 **0인 키가 아예 없다** — 아직 그 상태·단계에 닿은 항목이 없으면 키 자체가
- * 오지 않는다. 그래서 진행률은 반드시 `?? 0`으로 읽는다(없는 키를 그대로 나누면 NaN%가 뜬다).
- */
-function countOf(counts: Record<string, number>, key: string): number {
-  return counts[key] ?? 0;
+function shouldPoll(status: MigrationJobStatusView | null): boolean {
+  if (!status) return false;
+  return status.status === "RUNNING" || status.status === "PAUSED" || status.discovery.state === "RUNNING";
 }
 
-/** 값이 있는 칸만 보여 준다 — 0건인 단계까지 늘어놓으면 어디가 막혔는지가 묻힌다. */
-function countEntries(counts: Record<string, number>, label: (key: string) => string) {
-  return Object.entries(counts)
-    .filter(([, total]) => total > 0)
-    .map(([key, total]) => ({ key, label: label(key), total }));
+function usePageVisible(): boolean {
+  const [visible, setVisible] = useState(() => typeof document === "undefined" || !document.hidden);
+  useEffect(() => {
+    const onChange = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  return visible;
+}
+
+function titleOf(job: MigrationJob): string {
+  if (job.source) return `${job.source.spaceKey} 이관`;
+  const path = job.location?.path ?? job.location?.uri;
+  if (path) return `${path.split("/").pop()} 이관`;
+  return `${providerLabel(job.provider)} 이관`;
 }
 
 export function MigrationJobPage() {
   const { jobId = "" } = useParams();
   const toast = useToast();
+  const visible = usePageVisible();
   const [job, setJob] = useState<MigrationJob | null>(null);
-  const [report, setReport] = useState<MigrationReport | null>(null);
+  const [status, setStatus] = useState<MigrationJobStatusView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [spaces, setSpaces] = useState<Space[]>([]);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [tab, setTab] = useState("overview");
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const lastStatus = useRef<string | null>(null);
 
-  const reload = useCallback(async () => {
-    // 잡을 먼저 읽어 진행을 한 칸 당기고, 그 상태로 보고서를 읽는다.
-    const next = await getMigrationJob(jobId);
-    setJob(next);
-    setReport(await getMigrationReport(jobId));
-    setError(null);
+  const refreshJob = useCallback(async () => {
+    setJob(await getMigrationJob(jobId));
   }, [jobId]);
 
+  const refreshStatus = useCallback(async () => {
+    const next = await getMigrationStatus(jobId);
+    setStatus(next);
+    setNow(Date.now());
+    setError(null);
+    // 상태가 바뀌는 순간(완료·실패·일시정지)에만 상세를 다시 읽는다 — 잡 이슈·옵션은 폴링 대상이 아니다.
+    if (lastStatus.current !== null && lastStatus.current !== next.status) await refreshJob();
+    lastStatus.current = next.status;
+  }, [jobId, refreshJob]);
+
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+
   useEffect(() => {
-    void reload().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    lastStatus.current = null;
+    void (async () => {
+      await refreshJob();
+      await refreshStatus();
+    })().catch(fail);
     void listSpaces()
       .then(setSpaces)
       .catch(() => setSpaces([]));
-  }, [reload]);
+  }, [refreshJob, refreshStatus]);
 
-  // 도는 동안만 따라간다. job이 바뀔 때마다 타이머를 다시 걸고, 상태가 RUNNING을 벗어나면 멈춘다.
+  // 돌 때만, 보일 때만 따라간다. status가 바뀔 때마다 타이머를 다시 건다(겹치는 요청이 없다).
+  const polling = shouldPoll(status) && visible;
   useEffect(() => {
-    if (job?.status !== "RUNNING") return;
-    timer.current = setTimeout(() => {
-      void reload().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-    }, POLL_MS);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [job, reload]);
+    if (!polling) return;
+    const timer = setTimeout(() => void refreshStatus().catch(fail), POLL_MS);
+    return () => clearTimeout(timer);
+  }, [polling, status, refreshStatus]);
+
+  // 다시 보이면 기다리지 않고 한 번 묻는다 — 숨어 있던 동안의 변화를 바로 보인다.
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (visible && !wasVisible.current && shouldPoll(status)) void refreshStatus().catch(fail);
+    wasVisible.current = visible;
+  }, [visible, status, refreshStatus]);
+
+  // 속도 제한 배지의 남은 초 — 제한 중이고 보일 때만 1초마다 다시 센다.
+  const throttleUntil = status?.throttle?.pausedUntil ?? null;
+  const throttleLeft = secondsUntil(throttleUntil, now);
+  useEffect(() => {
+    if (throttleLeft <= 0 || !visible) return;
+    const timer = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [throttleLeft, visible, now]);
 
   const run = async (title: string, action: () => Promise<unknown>) => {
     setBusy(true);
     try {
       await action();
-      await reload();
+      await refreshJob();
+      await refreshStatus();
     } catch (e) {
       toast({ title, description: e instanceof Error ? e.message : String(e), appearance: "danger" });
     } finally {
@@ -109,107 +147,144 @@ export function MigrationJobPage() {
     );
   }
 
-  if (job === null) {
-    return (
-      <SettingsSkeleton label="마이그레이션 불러오는 중" lines={6} />
-    );
+  if (job === null || status === null) {
+    return <SettingsSkeleton label="마이그레이션 불러오는 중" lines={6} />;
   }
 
-  const source = job.source;
-  const done = countOf(job.counts.byStatus, "COMPLETED");
-  const dead = countOf(job.counts.byStatus, "DEAD_LETTER");
-  const total = job.itemCount;
-  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  const current = status.status;
+  const finished = isFinishedJob(current);
   const targetSpace = spaces.find((s) => s.id === job.targetSpaceId);
-
   const jobIssues = job.jobIssues ?? [];
-  const finished = job.status === "COMPLETED" || job.status === "FAILED";
-  const issues = [...(report?.issues ?? [])].sort(
-    (a, b) => severityRank(a.severity) - severityRank(b.severity) || a.code.localeCompare(b.code),
-  );
-  const deadLetters = report?.deadLetters ?? [];
+  const discovering = status.discovery.state === "RUNNING";
+  const failedCount =
+    (status.pages.byStatus.DEAD_LETTER ?? 0) + (status.pages.byStatus.RETRY_WAIT ?? 0);
 
   return (
-    <div className="space-settings">
+    <div className="space-settings migration-wide">
       <Link className="migration-back" to="/admin/migrations">
         <ArrowLeft size={14} aria-hidden="true" /> 마이그레이션 목록
       </Link>
 
       <SettingsHeader
         icon={<DatabaseBackup size={20} aria-hidden="true" />}
-        title={source ? `${source.spaceKey} 이관` : "마이그레이션"}
-        description={`${modeLabel(job.mode)} · 대상 ${targetSpace ? targetSpace.name : `스페이스 #${job.targetSpaceId}`}`}
-        action={<Lozenge appearance={jobStatusAppearance(job.status)}>{jobStatusLabel(job.status)}</Lozenge>}
+        title={titleOf(job)}
+        description={`${providerLabel(job.provider)} · ${modeLabel(job.mode)} · 대상 ${
+          targetSpace ? targetSpace.name : `스페이스 #${job.targetSpaceId}`
+        }`}
+        action={<JobStatusValue status={current} />}
       />
 
-      <div className="space-settings-form">
+      <div className="space-settings-form migration-detail">
         {error !== null ? <Banner variant="danger">{error}</Banner> : null}
 
-        <section aria-labelledby="migration-source-title">
-          <h2 className="migration-section-title" id="migration-source-title">
-            원본
-          </h2>
-          {source ? (
-            <dl className="migration-facts">
-              <div>
-                <dt>주소</dt>
-                <dd>{source.baseUrl}</dd>
-              </div>
-              <div>
-                <dt>스페이스 키</dt>
-                <dd>{source.spaceKey}</dd>
-              </div>
-              <div>
-                <dt>스페이스 이름</dt>
-                <dd>{source.spaceName ?? "아직 확인하지 않음"}</dd>
-              </div>
-              <div>
-                <dt>발견</dt>
-                <dd>{source.discoveredCount.toLocaleString("ko-KR")}건</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="migration-hint">이 잡에는 원본 정보가 없습니다.</p>
-          )}
-        </section>
+        {throttleLeft > 0 ? (
+          <Banner variant="warning">
+            원본이 속도를 제한 중 — {formatDuration(throttleLeft)} 후 재개
+            {status.throttle?.rateFactor !== null && status.throttle?.rateFactor !== undefined && status.throttle.rateFactor < 1
+              ? ` · 요청 속도 ${Math.round(status.throttle.rateFactor * 100)}%로 낮춤`
+              : ""}
+          </Banner>
+        ) : null}
+        {status.pausedReason === "CAPACITY" ? (
+          <Banner variant="warning">
+            스테이징 용량이 차 첨부 전송을 잠시 멈췄습니다
+            {status.staging ? ` — 사용 ${formatBytes(status.staging.usedBytes)} / 상한 ${formatBytes(status.staging.limitBytes)}` : ""}
+            . 전송이 끝난 파일이 정리되면 이어집니다.
+          </Banner>
+        ) : null}
+        {current === "PAUSED" ? (
+          <Banner variant="info">관리자가 일시정지했습니다 — 진행 중이던 항목만 마무리하고 새로 집지 않습니다.</Banner>
+        ) : null}
+        {job.credentialsForgotten ? (
+          <form
+            className="migration-credentials"
+            aria-label="원본 자격증명 다시 넣기"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!secret.trim()) return;
+              void run("자격증명을 넣지 못했습니다", async () => {
+                await updateMigrationCredentials(job.id, secret);
+                // 비밀은 보낸 순간 화면에서도 지운다.
+                setSecret("");
+                toast({ title: "원본 자격증명을 다시 넣었습니다", appearance: "success" });
+              });
+            }}
+          >
+            <Banner variant="info">
+              잡이 끝나 원본 자격증명을 파기했습니다 — 재시도·델타 실행 전에 다시 넣으세요.
+            </Banner>
+            <div className="migration-filters">
+              <TextField
+                label="원본 자격증명(토큰·비밀 키)"
+                type="password"
+                autoComplete="off"
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+              />
+              <Button type="submit" variant="subtle" disabled={busy || !secret.trim()} iconBefore={<KeyRound size={16} aria-hidden="true" />}>
+                다시 넣기
+              </Button>
+            </div>
+          </form>
+        ) : null}
+        {status.discovery.state === "FAILED" ? (
+          <Banner variant="danger">
+            원본 확인이 실패했습니다{status.discovery.error ? `: ${status.discovery.error}` : ""} — 다시 누르면 마지막
+            체크포인트부터 잇습니다.
+          </Banner>
+        ) : null}
 
         <div className="migration-actions">
           <Button
             variant="subtle"
-            disabled={busy || job.status !== "PENDING"}
+            disabled={busy || current !== "PENDING" || discovering}
+            loading={discovering}
             iconBefore={<Search size={16} aria-hidden="true" />}
             onClick={() =>
-              void run("발견하지 못했습니다", async () => {
-                const found = await discoverMigrationJob(job.id);
-                toast({
-                  title: `원본 ${found.discovered.toLocaleString("ko-KR")}건을 확인했습니다`,
-                  description: `새로 담은 항목 ${found.enqueued}건, 이미 있던 항목 ${found.skipped}건`,
-                  appearance: "success",
-                });
+              void run("원본을 확인하지 못했습니다", async () => {
+                await discoverMigrationJob(job.id);
+                toast({ title: "원본 확인을 시작했습니다", description: "끝나면 확인한 수가 진행률에 나옵니다.", appearance: "success" });
               })
             }
           >
             원본 발견
           </Button>
           <Button
-            disabled={busy || job.status !== "PENDING" || total === 0}
+            disabled={busy || current !== "PENDING" || discovering || status.discovery.discovered === 0}
             iconBefore={<Play size={16} aria-hidden="true" />}
             onClick={() => void run("시작하지 못했습니다", () => startMigrationJob(job.id))}
           >
             시작
           </Button>
+          {current === "PAUSED" ? (
+            <Button
+              disabled={busy}
+              iconBefore={<Play size={16} aria-hidden="true" />}
+              onClick={() => void run("재개하지 못했습니다", () => resumeMigrationJob(job.id))}
+            >
+              재개
+            </Button>
+          ) : (
+            <Button
+              variant="subtle"
+              disabled={busy || current !== "RUNNING"}
+              iconBefore={<Pause size={16} aria-hidden="true" />}
+              onClick={() => void run("일시정지하지 못했습니다", () => pauseMigrationJob(job.id))}
+            >
+              일시정지
+            </Button>
+          )}
           <Button
             variant="danger"
-            disabled={busy || (job.status !== "PENDING" && job.status !== "RUNNING")}
+            disabled={busy || !(current === "PENDING" || current === "RUNNING" || current === "PAUSED")}
             iconBefore={<Ban size={16} aria-hidden="true" />}
-            onClick={() => void run("취소하지 못했습니다", () => cancelMigrationJob(job.id))}
+            onClick={() => setConfirmCancel(true)}
           >
             취소
           </Button>
           {/*
-            끝난 잡에만 낸다. 도는 중에는 서버가 409를 주므로 비활성 버튼으로 두면 "왜 안 눌리지"가
-            되고, 끝나기 전에는 정리할 결과 자체가 없다. 다시 눌러도 안전한 작업이라 확인 대화상자는
-            두지 않는다 — 이미 정리된 문서는 손대지 않고 touched 0으로 돌아온다.
+            끝난 잡에만 낸다. 도는 중에는 서버가 409를 주고, 끝나기 전에는 정리할 결과 자체가 없다. 다시 눌러도
+            안전한 작업이라 확인 대화상자는 두지 않는다 — 이미 정리된 문서는 손대지 않고 touched 0으로 돌아온다.
           */}
           {finished ? (
             <Button
@@ -220,7 +295,7 @@ export function MigrationJobPage() {
                 void run("링크 정리를 다시 돌리지 못했습니다", async () => {
                   const result = await rerunMigrationLinkFixup(job.id);
                   toast({
-                    title: `링크 정리: ${result.touched.toLocaleString("ko-KR")}건 갱신, ${result.failed.toLocaleString("ko-KR")}건 실패`,
+                    title: `링크 정리: ${formatCount(result.touched)}건 갱신, ${formatCount(result.failed)}건 실패`,
                     appearance: result.failed > 0 ? "danger" : "success",
                   });
                 })
@@ -231,57 +306,30 @@ export function MigrationJobPage() {
           ) : null}
         </div>
 
-        {/* 진행률은 폴링마다 바뀐다 — 보조기술이 갱신을 읽도록 status 영역에 둔다 */}
-        <section className="migration-progress" role="status" aria-labelledby="migration-progress-title">
-          <h2 className="migration-section-title" id="migration-progress-title">
-            진행률
-          </h2>
-          <p className="migration-progress-text">
-            완료 {done.toLocaleString("ko-KR")} / 전체 {total.toLocaleString("ko-KR")}건 ({percent}%)
-            {dead > 0 ? ` · 데드레터 ${dead.toLocaleString("ko-KR")}건` : ""}
-          </p>
-          <progress className="migration-progress-bar" value={done} max={Math.max(total, 1)} aria-hidden="true" />
+        <MigrationProgressPanel status={status} />
 
-          <div className="migration-count-groups">
-            <div>
-              <h3 className="migration-count-title">상태별</h3>
-              <dl className="migration-facts">
-                {countEntries(job.counts.byStatus, itemStatusLabel).map((row) => (
-                  <div key={row.key}>
-                    <dt>{row.label}</dt>
-                    <dd>{row.total.toLocaleString("ko-KR")}건</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-            <div>
-              <h3 className="migration-count-title">단계별</h3>
-              <dl className="migration-facts">
-                {countEntries(job.counts.byStage, stageLabel).map((row) => (
-                  <div key={row.key}>
-                    <dt>{row.label}</dt>
-                    <dd>{row.total.toLocaleString("ko-KR")}건</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </div>
-
-          {/* 시험 실행은 문서를 만들지 않으므로 갈 곳이 없다 — 링크는 실제 이관에서만 뜬다 */}
-          {job.status === "COMPLETED" && job.mode === "IMPORT" ? (
-            <Banner variant="info">
-              이관이 끝났습니다.{" "}
-              <Link to={`/spaces/${job.targetSpaceId}`}>
-                {targetSpace ? targetSpace.name : "대상 스페이스"} 열기
-              </Link>
-            </Banner>
-          ) : null}
-        </section>
+        {/* 시험 실행은 문서를 만들지 않으므로 갈 곳이 없다 — 링크는 실제 이관에서만 뜬다 */}
+        {finished && current !== "FAILED" && job.mode === "IMPORT" ? (
+          <Banner variant="info">
+            이관이 끝났습니다.{" "}
+            <Link to={`/spaces/${job.targetSpaceId}`}>{targetSpace ? targetSpace.name : "대상 스페이스"} 열기</Link>
+          </Banner>
+        ) : null}
 
         {/*
-          잡 단위 손실 — 항목 표에도 손실 보고서에도 나오지 않는다(어느 항목에도 매달려 있지 않다).
-          여기서 보여주지 않으면 링크 정리 실패가 화면 어디에도 남지 않는다. 대개 빈 목록이라
-          없을 때는 섹션째 그리지 않는다 — "없음" 줄이 늘 떠 있으면 있을 때 눈에 띄지 않는다.
+          첨부만 실패한 잡도 경고 완료다(BE1 마감 규칙). 문서는 데드레터가 아니라 항목 재시도 대상이 아니고, 델타도
+          바뀐 문서만 다시 돌리므로 지금은 되살릴 경로가 없다 — 실패한 첨부 수와 목록·사유로 가는 길만 보인다.
+        */}
+        {current === "COMPLETED_WITH_WARNINGS" && (status.blobs.byStatus.DEAD_LETTER ?? 0) > 0 ? (
+          <Banner variant="warning" action={{ label: "첨부 보기", onClick: () => setTab("blobs") }}>
+            경고와 함께 완료 — 실패한 첨부 {formatCount(status.blobs.byStatus.DEAD_LETTER ?? 0)}건. 목록과 사유는 첨부 탭에서
+            볼 수 있습니다.
+          </Banner>
+        ) : null}
+
+        {/*
+          잡 단위 손실 — 항목 표에도 이슈 집계에도 나오지 않는다(어느 항목에도 매달려 있지 않다). 여기서 보여주지
+          않으면 링크 정리 실패가 화면 어디에도 남지 않는다. 대개 빈 목록이라 없을 때는 섹션째 그리지 않는다.
         */}
         {jobIssues.length > 0 ? (
           <section aria-labelledby="migration-job-issues-title">
@@ -291,24 +339,11 @@ export function MigrationJobPage() {
             <Table
               aria-label="잡 이슈"
               columns={[
-                {
-                  key: "severity",
-                  header: "심각도",
-                  render: (row) => (
-                    <Lozenge appearance={row.severity === "ERROR" ? "danger" : row.severity === "WARNING" ? "warning" : "neutral"}>
-                      {severityLabel(row.severity)}
-                    </Lozenge>
-                  ),
-                },
+                { key: "severity", header: "심각도", render: (row) => <SeverityValue severity={row.severity} /> },
                 { key: "code", header: "코드" },
                 { key: "meaning", header: "설명" },
                 { key: "sourcePath", header: "위치" },
-                {
-                  key: "occurrences",
-                  header: "발생",
-                  align: "right",
-                  render: (row) => `${row.occurrences.toLocaleString("ko-KR")}건`,
-                },
+                { key: "occurrences", header: "발생", align: "right", render: (row) => `${formatCount(row.occurrences)}건` },
               ]}
               rows={jobIssues.map((issue) => ({
                 ...issue,
@@ -320,77 +355,75 @@ export function MigrationJobPage() {
           </section>
         ) : null}
 
-        <section aria-labelledby="migration-issues-title">
-          <h2 className="migration-section-title" id="migration-issues-title">
-            손실 보고서
-          </h2>
-          {issues.length === 0 ? (
-            <p className="migration-hint">아직 보고된 손실이 없습니다.</p>
-          ) : (
-            <Table
-              aria-label="손실 보고서"
-              columns={[
-                {
-                  key: "severity",
-                  header: "심각도",
-                  render: (row) => (
-                    <Lozenge appearance={row.severity === "ERROR" ? "danger" : row.severity === "WARNING" ? "warning" : "neutral"}>
-                      {severityLabel(row.severity)}
-                    </Lozenge>
-                  ),
-                },
-                { key: "code", header: "코드" },
-                // 코드는 그대로 두고 설명을 옆에 붙인다 — 백엔드 로그·계약 문서와 같은 말로
-                // 검색할 수 있어야 하고, 그 말이 무슨 뜻인지도 화면에서 바로 보여야 한다.
-                { key: "meaning", header: "설명" },
-                {
-                  key: "occurrences",
-                  header: "발생",
-                  align: "right",
-                  render: (row) => `${row.occurrences.toLocaleString("ko-KR")}건`,
-                },
-                {
-                  key: "distinctPaths",
-                  header: "위치 수",
-                  align: "right",
-                  render: (row) => `${row.distinctPaths.toLocaleString("ko-KR")}곳`,
-                },
-                { key: "sampleSourcePath", header: "대표 위치" },
-              ]}
-              rows={issues.map((issue) => ({
-                ...issue,
-                id: issue.code,
-                meaning: issueCodeLabel(issue.code) || "-",
-                sampleSourcePath: issue.sampleSourcePath ?? "-",
-              }))}
-            />
-          )}
-        </section>
-
-        <section aria-labelledby="migration-dead-title">
-          <h2 className="migration-section-title" id="migration-dead-title">
-            데드레터
-          </h2>
-          {deadLetters.length === 0 ? (
-            <p className="migration-hint">재시도로도 끝내지 못한 항목이 없습니다.</p>
-          ) : (
-            <Table
-              aria-label="데드레터"
-              columns={[
-                { key: "externalObjectId", header: "원본 항목" },
-                { key: "stage", header: "단계", render: (row) => stageLabel(row.stage) },
-                { key: "lastErrorCode", header: "오류 코드" },
-                { key: "retryCount", header: "재시도", align: "right" },
-              ]}
-              rows={deadLetters.map((item) => ({
-                ...item,
-                id: item.itemId,
-                lastErrorCode: item.lastErrorCode ?? "-",
-              }))}
-            />
-          )}
-        </section>
+        <Tabs
+          label="이관 상세"
+          value={tab}
+          onValueChange={setTab}
+          className="migration-tabs"
+          items={[
+            { value: "overview", label: "개요", content: <MigrationOverviewTab job={job} status={status} /> },
+            {
+              value: "issues",
+              label: `이슈 ${formatCount(status.issues.errors + status.issues.warnings + status.issues.infos)}`,
+              ariaLabel: "이슈",
+              content: <MigrationIssuesTab jobId={job.id} />,
+            },
+            {
+              value: "items",
+              label: `실패 항목 ${formatCount(failedCount)}`,
+              ariaLabel: "실패 항목",
+              content: (
+                <MigrationItemsTab
+                  jobId={job.id}
+                  targetSpaceId={job.targetSpaceId}
+                  statusTotals={status.pages.byStatus}
+                  onChanged={() => void refreshStatus().catch(fail)}
+                />
+              ),
+            },
+            {
+              value: "blobs",
+              label: "첨부",
+              content: <MigrationBlobsTab jobId={job.id} total={status.blobs.total} />,
+            },
+            {
+              value: "reconciliation",
+              label: "대조 리포트",
+              content: <MigrationReconciliationTab key={current} jobId={job.id} finished={finished} />,
+            },
+            {
+              value: "runs",
+              label: "실행 이력·델타",
+              content: (
+                <MigrationRunsTab
+                  jobId={job.id}
+                  finished={finished}
+                  options={job.options}
+                  onChanged={() => void (async () => {
+                    await refreshJob();
+                    await refreshStatus();
+                  })().catch(fail)}
+                />
+              ),
+            },
+          ]}
+        />
       </div>
+
+      <ConfirmDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title="이관을 취소할까요?"
+        description="이미 옮긴 문서는 그대로 남고, 남은 항목은 처리하지 않습니다. 취소한 잡은 다시 시작할 수 없습니다."
+        confirmLabel="이관 취소"
+        cancelLabel="계속 진행"
+        danger
+        loading={busy}
+        onConfirm={() => {
+          setConfirmCancel(false);
+          void run("취소하지 못했습니다", () => cancelMigrationJob(job.id));
+        }}
+      />
     </div>
   );
 }

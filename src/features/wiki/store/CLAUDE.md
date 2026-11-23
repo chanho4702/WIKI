@@ -50,20 +50,36 @@
   **날짜만**(`YYYY-MM-DD`)이다 — API 어댑터가 서버 TIMESTAMPTZ를 잘라 넣는다. 시각을 그대로 두면
   만료 비교가 브라우저 타임존에 따라 하루씩 흔들려 두 모드가 갈린다. 만료 판정은 화면 몫이며
   (`lib/verification.ts`), 지난 날짜도 서버·목업 모두 그대로 저장한다.
-- **마이그레이션(M1, 컨플루언스 DC)**: `probeConfluenceDc`·`listMigrationJobs`·`createMigrationJob`·
-  `discoverMigrationJob`·`startMigrationJob`·`cancelMigrationJob`·`getMigrationJob`·`getMigrationReport`·
-  `listMigrationItems`. 원본 토큰(PAT)은 **요청 본문에만** 실린다 — 응답 DTO에도, 목업 저장
-  (`WikiData.migrations`)에도 자리가 없고 화면은 잡을 만든 뒤 입력칸을 비운다(설계 §1.1 P8).
-  `listMigrationJobs`는 **403일 때만 null**을 준다(전역 관리자 아님) — 잡이 없는 것은 빈 배열이고,
-  둘을 같게 다루면 권한 없는 화면과 빈 화면이 섞인다. 열거값은 백엔드 enum 이름 그대로
-  들고 다니고(`DEAD_LETTER`·`MEDIA_COPY`), 한국어 번역은 `lib/migrationLabels.ts`가 표시 직전에만
-  한다. `counts.byStatus`/`byStage`의 키도 그 이름인데, 서버 집계가 group-by라 **0인 키는 아예
-  오지 않는다**(백엔드 계약 §4.1) — 진행률은 반드시 `(byStatus.COMPLETED ?? 0) / itemCount`로 읽고,
-  집계를 순회하는 화면은 없는 키를 0으로 다룬다. 목업도 같은 규칙으로 0인 키를 만들지 않는다. 목업은 고정 시나리오다: 발견 12건, `getMigrationJob` 호출마다 3건씩
-  진행, 2건 WARNING(`MACRO_OPAQUE`·`ATTACHMENT_NOT_COPIED`), 1건 데드레터(`DC_NOT_FOUND`),
-  dry-run이면 `targetPageId`가 비어 페이지를 만들지 않았음을 드러낸다. **진행은 시간이 아니라
-  폴링 횟수로 움직이고, `getMigrationReport`는 진행을 당기지 않는다** — 한 폴링에서 잡과 보고서를
-  같이 읽는 화면이 서로 다른 시점을 보면 안 된다. 취소·완료 뒤에는 조회해도 더 나아가지 않는다.
+- **마이그레이션(M1 컨플루언스 DC → WIKI-2 2TB+, 계약 `_workspace/migration-2tb/30_backend_contract.md` §E-1)**:
+  `probeConfluenceDc`·`preflightMigrationSource`·`listMigrationArchives`·`listMigrationJobs`·`createMigrationJob`·
+  `discoverMigrationJob`·`startMigrationJob`·`startMigrationRun`·`pauseMigrationJob`·`resumeMigrationJob`·`cancelMigrationJob`·
+  `getMigrationJob`·`getMigrationStatus`·`getMigrationReport`(호환)·`listMigrationItems`·`listMigrationIssues`·`listMigrationBlobs`·
+  `retryMigrationItems`·`skipMigrationItems`·`getMigrationReconciliation`·`downloadMigrationReconciliationCsv`·`listMigrationRuns`·
+  `listMigrationDeleteCandidates`·`approveMigrationDeletes`·`rerunMigrationLinkFixup`. 원본 비밀(DC PAT·노션 토큰·S3 자격증명)은
+  **요청 본문에만** 실린다 — 응답 DTO에도, 목업 저장(`WikiData.migrations`)에도 자리가 없고 화면은 잡을 만든 뒤 입력칸을 비운다.
+  `listMigrationJobs`는 **403일 때만 null**(전역 관리자 아님) — 잡이 없는 것은 빈 배열이다. 열거값은 백엔드 enum 이름 그대로
+  들고 다니고(`DEAD_LETTER`·`COMPLETED_WITH_WARNINGS`), 한국어·아이콘은 `lib/migrationLabels.ts`·`components/migration/MigrationValue.tsx`가
+  표시 직전에만 붙인다. 집계 맵(`byStatus`/`byStage`)은 **0인 키가 오지 않는다** — 반드시 `?? 0`으로 읽는다(목업도 0인 키를 만들지 않는다).
+  - **발견은 비동기(202)**: `discoverMigrationJob`은 즉시 `state: RUNNING`을 주고(구버전 동기 서버는 state 없음 → `DONE`으로 읽음)
+    진행은 `getMigrationStatus().discovery`로 본다. 도는 중 `startMigrationJob`은 거부된다.
+  - **폴링은 `getMigrationStatus` 하나**(상세 화면만, 5초, 탭이 숨으면 멈춤). 항목·이슈·첨부·삭제 후보는 **키셋**(`after`="0"부터,
+    `nextAfter`가 null이면 끝 — 화면에 불투명한 문자열)으로 탭을 열 때만 읽는다. `code`로 거른 항목의 `total`은 -1(모름).
+    `listMigrationItems`에 `after`가 없으면 예전 page 번호 방식(호환).
+  - **W5(BE1 b845160)**: `/items/retry`·`/items/skip`(`{ids|filter}`, skip은 `reason`) → `{affected, jobStatus}`. 재시도는 끝난 잡을
+    RUNNING으로 다시 열고, 비밀을 파기한 잡(`credentialsForgotten`)은 409 — `updateMigrationCredentials`(PUT `/source/credentials`)로
+    먼저 다시 넣는다. `getMigrationReconciliation(id, {refresh})`는 **비동기**(RUNNING → 다시 부르면 READY, FAILED는 `error`), CSV는 READY만.
+  - **W6(BE1 bfe8dc9)**: `startMigrationRun(id, "DELTA")`는 끝난 잡을 다시 연다(비밀 파기 잡은 409). `listMigrationRuns`는 `deletedCandidates`까지,
+    404·405면 null. `listMigrationDeleteCandidates` 상태에 `RESTORED`, `approveMigrationDeletes`는 `{approved, trashed, rejected}` —
+    TRASH가 아닌 잡·가드 초과 미확인은 409. "새로 만들기"만 있는 잡(`targetSpaceId` 없이 `spaceMappings "*"`)은 서버가 아직 400
+    (W3/W4 뒤 열림) — 지금은 목업에서만 동작. 서버 구현이 다르면 `api/migrations.ts`·`mapping.ts`만 고친다.
+  - **목업은 규모 시나리오**다(항목을 저장하지 않고 시나리오 + 진행 틱에서 순번으로 파생): 공급자별로 SMALL(DC, 12건·폴링마다 3건,
+    두 번째 폴링은 원본 속도 제한으로 쉼, 경고 2종 + 데드레터 1건) / SITE(컨플 백업, 페이지 300만·첨부 2,000만·1.8TB, 발견 2폴링,
+    폴링마다 25만, 세 번째 폴링 스테이징 용량 멈춤, 997번째마다 데드레터 2코드, 이슈 표본 코드당 1,000) / NOTION_EXPORT(5만) /
+    NOTION_API(2천, 속도 제한). **진행은 `getMigrationStatus` 호출 횟수로만** 움직이고 다른 조회는 당기지 않는다. 마감 규칙은 BE1과 같다 —
+    문서 데드레터가 남으면 FAILED, 건너뛴 문서나 첨부 데드레터(SITE는 40만 번째마다, `ATTACHMENT_UNEXPECTED_FAILURE`)가 있으면
+    `COMPLETED_WITH_WARNINGS`, 아니면 COMPLETED(변환 경고만으로는 완료). 첨부 단독 재시도 API는 아직 없다(델타도 바뀐 문서만 돌려 되살리지 않는다 — `POST /{id}/blobs/retry` 후속). 실제 이관 잡의 대조는 첨부 1건 차이를
+    RECONCILIATION_GAP으로 보인다. dry-run이면 `targetPageId`가 비어 페이지를 만들지 않았음을 드러낸다. 취소·완료·일시정지 뒤에는
+    폴링해도 더 나아가지 않는다.
 - **ALM 이슈 카드(W3 스마트 링크)**: `fetchAlmIssueCards(keys)`는 게이트웨이 경유 `GET /api/alm/issues/cards?keys=`를
   **사용자 토큰으로** 부른다(위키 백엔드를 거치지 않는다 — 위키→ALM 서버 의존 금지). 없는 키·권한 없는 키는 응답에서
   조용히 빠지고, 50개를 넘으면 어댑터가 나눠 묻는다. 실패는 **던진다** — 삼키는 것은 화면 훅
