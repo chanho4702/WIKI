@@ -32,7 +32,8 @@ describe("슬래시 메뉴", () => {
       // 위키↔ALM 스마트 링크(W3) — 설치 옵션 products.alm일 때만 필터를 통과한다(아래 describe)
       "almIssue",
       "columns1", "columns2", "columns3", "columns4", "columns5",
-      "imageUpload", "image", "emoji",
+      // 본문 파일 칩(N9) — 이미지가 아닌 파일 업로드
+      "imageUpload", "fileUpload", "image", "emoji",
     ]);
   });
 

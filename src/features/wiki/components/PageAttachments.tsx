@@ -3,31 +3,18 @@ import { Button, SkeletonText, useToast } from "@chanho/react";
 import { Download, History, Paperclip, RotateCcw, Trash2 } from "lucide-react";
 import type { Attachment, AttachmentVersion } from "../store/types";
 import {
-  attachmentIdFromInlineUrl,
   attachmentUrl,
   attachmentVersionUrl,
   deleteAttachment,
-  inlineAttachmentUrl,
   listAttachmentVersions,
   listAttachments,
   restoreAttachmentVersion,
   uploadAttachment,
 } from "../store/wikiStore";
 import { useReadOnly } from "../lib/readOnly";
+import { bodyReferencesAttachment, formatFileSize } from "../lib/attachmentLink";
+import { downloadAttachment } from "./AttachmentChip";
 import { SkeletonRegion } from "./WikiSkeleton";
-
-/** 1.2 MB처럼 사람이 읽는 크기. */
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`;
-}
 
 /**
  * 페이지 첨부파일(W21-3) — 컨플루언스의 첨부 탭에 해당한다.
@@ -102,10 +89,22 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
     }
   };
 
+  /** 첨부 서빙은 헤더 인증뿐이라 링크를 그대로 따라가면 팀 위키에서 401이다 — 인증 fetch로 받는다(N9). */
+  const download = async (event: React.MouseEvent<HTMLAnchorElement>, attachment: Attachment) => {
+    event.preventDefault();
+    try {
+      if (!(await downloadAttachment(attachment.id, attachment.filename))) {
+        window.location.assign(attachmentUrl(attachment.id)); // 익명 인스턴스 — 주소가 곧 내려받기다
+      }
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : String(e), appearance: "danger" });
+    }
+  };
+
   const remove = async (attachment: Attachment) => {
-    const referenced = body.includes(inlineAttachmentUrl(attachment.id));
+    const referenced = bodyReferencesAttachment(body, attachment.id);
     const warning = referenced
-      ? `"${attachment.filename}"은(는) 본문에서 사용 중입니다. 지우면 본문의 이미지가 깨집니다. 계속할까요?`
+      ? `"${attachment.filename}"은(는) 본문에서 사용 중입니다. 지우면 본문의 이미지·파일 칩이 깨집니다. 계속할까요?`
       : `"${attachment.filename}"을(를) 삭제합니다.`;
     if (!window.confirm(warning)) return;
     setBusy(true);
@@ -156,18 +155,19 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
         <ul className="page-attachments-list">
           {items.map((attachment) => (
             <li key={attachment.id}>
-              <a href={attachmentUrl(attachment.id)} download={attachment.filename}>
+              <a
+                href={attachmentUrl(attachment.id)}
+                download={attachment.filename}
+                onClick={(e) => void download(e, attachment)}
+              >
                 <Download size={14} aria-hidden="true" />
                 {attachment.filename}
               </a>
               <span className="page-attachments-meta">
-                {formatSize(attachment.sizeBytes)}
+                {formatFileSize(attachment.sizeBytes)}
                 {/* v2 이상이면 지난 내용이 있다는 뜻 — 같은 이름으로 다시 올렸다는 유일한 신호다 */}
                 {(attachment.version ?? 1) > 1 ? ` · v${attachment.version}` : ""}
-                {attachmentIdFromInlineUrl(inlineAttachmentUrl(attachment.id)) !== null &&
-                body.includes(inlineAttachmentUrl(attachment.id))
-                  ? " · 본문에서 사용 중"
-                  : ""}
+                {bodyReferencesAttachment(body, attachment.id) ? " · 본문에서 사용 중" : ""}
               </span>
               {(attachment.version ?? 1) > 1 ? (
                 <button
@@ -212,7 +212,7 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
                         >
                           v{version.version}
                         </a>
-                        <span>{formatSize(version.sizeBytes)}</span>
+                        <span>{formatFileSize(version.sizeBytes)}</span>
                         {version.createdAt ? (
                           <span>{new Date(version.createdAt).toLocaleDateString("ko-KR")}</span>
                         ) : null}

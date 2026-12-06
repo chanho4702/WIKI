@@ -85,6 +85,14 @@
   **사용자 토큰으로** 부른다(위키 백엔드를 거치지 않는다 — 위키→ALM 서버 의존 금지). 없는 키·권한 없는 키는 응답에서
   조용히 빠지고, 50개를 넘으면 어댑터가 나눠 묻는다. 실패는 **던진다** — 삼키는 것은 화면 훅
   (`lib/useAlmIssueCards`, 60초 캐시·`products.alm` 확인)의 정책이다. 목업은 고정 카드 3개(`ALM-1`·`ALM-2`·`WIKI-7`).
+- **첨부 칩·미디어(N9, 계약 `_workspace/wave1206_contract_wiki_attachment.md`)**: `fetchAttachmentContent(id)`은 내려받기 경로
+  (`GET /api/wiki/attachments/{id}`)를 **인증 fetch → Blob**으로 받는다 — 첨부 서빙은 `Authorization` 헤더 인증뿐이라
+  `<a href>`·`<video src>`가 직접 열면 401이다. `attachmentStreamUrl(id)`은 미디어 요소가 직접 열 인라인 주소이고 **공개 문서
+  인스턴스(READ_ONLY, 익명 GET·Range 206)에서만** 값이 있다 — 그 밖(팀 위키·목업)은 null이고 화면이 Blob 경로로 간다.
+  재생 여부는 서버가 스니핑해 저장한 `contentType`으로만 판정한다(`lib/attachmentLink` `inlineMediaKind`). 목업은 이제 첨부를
+  지원한다: 메타는 `WikiData.attachments`, **내용은 메모리 맵**(새로고침하면 내용만 사라짐), id는 숫자(본문 정규 경로가 숫자만
+  받는다), 형식은 서버가 낼 수 있는 값으로 접고(그 밖 octet-stream, 오디오 WebM→video/webm), 인라인 허용 밖은 서버 문구로 거부,
+  같은 이름의 확정 첨부는 같은 id 새 버전, `confirmAttachments`는 본문에 인라인 경로가 있어야 한다(서버 규칙).
 - **조직(U4, org-service)**: `getOrgMe`·`searchUsers`·`orgApiFetch`.
   `getOrgMe()`는 `GET /api/org/me`이고 **전역 관리자 판정의 단일 근거**다 — `globalRoles`에
   `"ADMIN"`이 있으면 관리자다. 관리자 전용 엔드포인트를 찔러 성공 여부로 판단하지 않는다:

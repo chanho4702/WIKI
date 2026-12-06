@@ -1,4 +1,5 @@
 // 목업 저장소(localStorage wiki.v1) 전체 모양 — 목업 전용.
+import type { Attachment } from "./attachments";
 import type { Comment } from "./comments";
 import type { MigrationJobRecord } from "./migrations";
 import type { Notification, NotificationPrefsPatch } from "./notifications";
@@ -52,4 +53,9 @@ export interface WikiData {
   migrations?: MigrationJobRecord[];
   /** 조직 관리 화면(U4)의 목업 상태. 백엔드 모드는 org-service가 원장이다. */
   org?: OrgMockState;
+  /**
+   * 첨부 메타데이터(N9) — 목업 저장. 파일 내용은 저장하지 않는다(용량) — `mock/attachments.ts`의 메모리 맵.
+   * `pending`은 편집 중 임시 업로드(서버 lifecycle PENDING)이고 확정되면 false다.
+   */
+  attachments?: Array<Attachment & { pending?: boolean }>;
 }

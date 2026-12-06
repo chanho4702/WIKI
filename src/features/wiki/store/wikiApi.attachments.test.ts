@@ -56,6 +56,27 @@ describe("wikiApi attachments", () => {
     });
   });
 
+  it("fetchAttachmentContent → 인증 fetch로 내려받기 경로를 Blob으로 받는다(헤더 인증만 있는 계약)", async () => {
+    const spy = vi.spyOn(client, "sharedApiFetch").mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2]), { status: 200 }),
+    );
+    const { fetchAttachmentContent } = await import("./wikiApi");
+    const blob = await fetchAttachmentContent("9");
+    expect(spy.mock.calls[0][0]).toBe("/api/wiki/attachments/9");
+    expect(blob.size).toBe(2);
+  });
+
+  it("fetchAttachmentContent 실패는 서버 문구로 던진다", async () => {
+    once(403, { error: "이 페이지를 볼 권한이 없습니다" });
+    const { fetchAttachmentContent } = await import("./wikiApi");
+    await expect(fetchAttachmentContent("9")).rejects.toThrow("이 페이지를 볼 권한이 없습니다");
+  });
+
+  it("attachmentStreamUrl → 로그인하는 팀 위키는 null(미디어 요소가 Authorization을 못 싣는다)", async () => {
+    const { attachmentStreamUrl } = await import("./wikiApi");
+    expect(attachmentStreamUrl("9")).toBeNull();
+  });
+
   it("pending 업로드는 진행률·취소 가능한 XHR 경로를 사용한다", async () => {
     const response = new Response(JSON.stringify({
       id: 5,

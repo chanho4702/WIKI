@@ -1,6 +1,7 @@
 // 첨부파일(백엔드 어댑터).
 import { resolveApiPath, sharedApiFetch, sharedApiUpload } from "../apiClient";
 import { extractError, toBackendId } from "../mapping";
+import { READ_ONLY } from "../../lib/readOnly";
 import type { Attachment, AttachmentUploadOptions, AttachmentVersion } from "../types";
 import { json } from "./http";
 
@@ -107,6 +108,29 @@ export async function fetchInlineAttachment(id: string, signal?: AbortSignal): P
     throw new Error(extractError(res.status, body));
   }
   return res.blob();
+}
+
+/**
+ * 내려받기 경로를 인증 fetch로 받는다(N9 파일 칩). 첨부 서빙은 `Authorization` 헤더 인증만 있어서
+ * (쿠키·서명 URL 없음, wave1206 계약 §2) `<a href download>`를 그대로 누르면 팀 위키에서는 401이다.
+ */
+export async function fetchAttachmentContent(id: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await sharedApiFetch(`/api/wiki/attachments/${toBackendId(id)}`, { signal });
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    throw new Error(extractError(res.status, body));
+  }
+  return res.blob();
+}
+
+/**
+ * 미디어 요소(`<video>`·`<audio>`)가 **직접** 열 수 있는 인라인 주소 — 로그인이 없는 공개 문서
+ * 인스턴스에서만 준다. 거기서는 브라우저가 Range(206)로 필요한 만큼만 받는다. 로그인하는 팀 위키는
+ * 미디어 요소가 Authorization을 싣지 못하므로 null이고, 화면은 인증 fetch(Blob) 경로로 간다.
+ */
+export function attachmentStreamUrl(id: string): string | null {
+  if (!READ_ONLY) return null;
+  return `${import.meta.env.VITE_API_BASE ?? ""}${resolveApiPath(`/api/wiki/attachments/${toBackendId(id)}/inline`)}`;
 }
 
 export async function deleteAttachment(id: string): Promise<void> {

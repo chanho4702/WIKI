@@ -132,6 +132,8 @@ export {
   inlineAttachmentUrl,
   attachmentIdFromInlineUrl,
   fetchInlineAttachment,
+  fetchAttachmentContent,
+  attachmentStreamUrl,
   deleteAttachment,
 } from "./mock/attachments";
 export {

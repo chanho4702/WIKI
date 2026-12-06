@@ -37,6 +37,21 @@ describe("InsertMenu — 요소 브라우저", () => {
     editor.destroy();
   });
 
+  it("'파일 첨부'를 고르면 형식 제한 없는 파일 선택기를 연다(본문 파일 칩, N9)", async () => {
+    const user = userEvent.setup();
+    const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });
+    const onUploadFile = vi.fn();
+    const onUploadImage = vi.fn();
+    render(<InsertMenu editor={editor} onUploadFile={onUploadFile} onUploadImage={onUploadImage} />);
+    await user.click(screen.getByRole("button", { name: "요소 삽입" }));
+    await user.type(screen.getByPlaceholderText("요소 검색"), "파일 첨부");
+    await user.click(screen.getByRole("button", { name: "파일 첨부" }));
+    expect(onUploadFile).toHaveBeenCalledOnce();
+    expect(onUploadImage).not.toHaveBeenCalled();
+    expect(serializeMarkdown(editor.getJSON())).toBe("본문");
+    editor.destroy();
+  });
+
   it("필터 입력으로 항목이 좁혀진다", async () => {
     const user = userEvent.setup();
     const editor = new Editor({ extensions: buildBaseExtensions(), content: parseMarkdown("본문") });

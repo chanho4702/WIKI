@@ -131,6 +131,8 @@ export {
   inlineAttachmentUrl,
   attachmentIdFromInlineUrl,
   fetchInlineAttachment,
+  fetchAttachmentContent,
+  attachmentStreamUrl,
   deleteAttachment,
 } from "./api/attachments";
 export {

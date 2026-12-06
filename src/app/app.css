@@ -5453,6 +5453,93 @@ body.is-column-reordering {
   color: var(--chanho-color-text-default);
 }
 
+/* ── 본문 파일 칩·동영상/오디오(N9) ─────────────────────────
+ * 컨플루언스 인라인 파일(형식 아이콘 + 파일명, 본문 줄 안)에 노션 파일 블록의 회색 크기 표기를 더했다.
+ * 보기(.attachment-chip)와 편집기(.attachment-chip-mark — 링크 마크 데코레이션)가 같은 모양을 쓴다. */
+.markdown-body a.attachment-chip,
+.wiki-editor .ProseMirror .attachment-chip-mark {
+  display: inline;
+  padding: 1px var(--chanho-space-50);
+  border: 1px solid var(--chanho-color-border-default);
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-surface);
+  color: var(--chanho-color-text-default);
+  text-decoration: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.markdown-body a.attachment-chip:hover {
+  background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
+}
+.markdown-body a.attachment-chip:hover .attachment-chip__name {
+  text-decoration: underline;
+}
+.markdown-body a.attachment-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--chanho-focus-ring);
+}
+.markdown-body a.attachment-chip[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+.attachment-chip__icon,
+.attachment-chip-mark__icon {
+  display: inline-flex;
+  margin-inline-end: var(--chanho-space-50);
+  vertical-align: text-bottom;
+  color: var(--chanho-color-text-subtle);
+}
+.attachment-chip__name {
+  overflow-wrap: anywhere;
+}
+.attachment-chip__size,
+.attachment-chip-mark__size {
+  color: var(--chanho-color-text-subtlest);
+  font-size: var(--chanho-font-size-75);
+}
+.attachment-chip-mark__size {
+  margin-inline-start: var(--chanho-space-50);
+}
+.attachment-chip__error {
+  color: var(--chanho-color-text-danger);
+  font-size: var(--chanho-font-size-75);
+}
+/* 재생기 + 캡션 칩 — 본문 문단 안의 인라인 요소지만 한 덩어리 블록처럼 놓는다 */
+.attachment-media {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-50);
+  margin: var(--chanho-space-100) 0;
+  max-width: 100%;
+}
+.attachment-media--video .attachment-media__player,
+.attachment-media--video .attachment-media__loading {
+  width: 100%;
+  max-width: 720px;
+  border-radius: var(--chanho-radius-medium);
+  background: var(--chanho-color-background-neutral);
+}
+.attachment-media--audio .attachment-media__player,
+.attachment-media--audio .attachment-media__loading {
+  width: 100%;
+  max-width: 480px;
+}
+.attachment-media__player:focus-visible {
+  outline: none;
+  box-shadow: var(--chanho-focus-ring);
+}
+.attachment-media__loading {
+  display: block;
+}
+.attachment-media__notice {
+  color: var(--chanho-color-text-subtle);
+  font-size: var(--chanho-font-size-75);
+}
+.attachment-media__notice[role="alert"] {
+  color: var(--chanho-color-text-danger);
+}
+
 /* URL 붙여넣기 형식 전환 메뉴 — 삽입 지점 아래에 잠깐 뜨는 선택지 */
 .paste-link-menu {
   position: fixed;

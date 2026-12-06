@@ -28,6 +28,14 @@
   매크로·상태 삽입 항목을 숨긴다(옛 y-prosemirror가 모르는 노드를 공유 문서에서 지운다). **스키마에 새 노드를 더하면 이 버전을 올린다.**
   collaboration-service가 이 필드만 통과시킨다. `tocDecoration.ts`는 옛 Yjs 방에 남은 `::toc` 텍스트 문단용 폴백이다.
 
+## 본문 파일 칩 (N9)
+
+- 비이미지 첨부는 **링크 마크** `[파일명](/api/wiki/attachments/{id})`로 저장하고 `extensions/attachmentChipDecoration.ts`(화면 전용,
+  WikiEditor에서 붙임)가 아이콘·크기 위젯과 칩 클래스만 얹는다. 새 노드가 아니라서 `EDITOR_SCHEMA_VERSION`을 올리지 않는다 —
+  칩을 노드로 바꾸면 그때 올린다. 링크 인식 규칙의 단일 원천은 `../lib/attachmentLink.ts`.
+- 파일 칩 업로드는 pending이 아니라 **확정 첨부**다(서버 pending 확정은 본문의 인라인 경로를 요구하는데 칩은 내려받기 경로).
+  삽입 실패해도 지우지 않는다 — 같은 이름 재업로드는 기존 첨부의 새 버전(같은 id)이라 지우면 원본이 사라진다.
+
 ## [[위키링크]]
 
 - 패턴 정규식의 단일 원천은 `../lib/wikiLinks.ts`의 `WIKI_LINK_SOURCE` — 새 정규식을 만들지 말 것.

@@ -52,6 +52,9 @@ import { useAlmIssueCards } from "../lib/useAlmIssueCards";
 import { almTypeIcon } from "../lib/almTypeIcons";
 import { clearHighlights } from "../lib/inlineAnchors";
 import type { AlmIssueCard } from "../store/types";
+import { attachmentLinkFromHref, collectAttachmentLinkIds } from "../lib/attachmentLink";
+import { useAttachmentMeta } from "../lib/useAttachmentMeta";
+import { AttachmentLink, AttachmentMetaContext } from "./AttachmentChip";
 
 export interface MarkdownViewProps {
   /** 마크다운 원문 (Page.body 또는 편집 중인 입력값) */
@@ -82,6 +85,11 @@ export interface MarkdownViewProps {
    * 렌더된 텍스트에 기대는 쪽(인라인 댓글 하이라이트)이 다시 칠할 시점이다.
    */
   onDecorationsChange?: () => void;
+  /**
+   * 본문이 속한 문서(N9). 주면 본문의 첨부 링크 메타데이터(파일명·크기·형식)를 그 문서의 첨부 목록에서
+   * 한 번 읽어 칩 크기·동영상/오디오 재생기를 그린다. 없으면(내보내기·발췌·미리보기) 링크 글자로 칩만 그린다.
+   */
+  pageId?: string;
 }
 
 /**
@@ -187,6 +195,8 @@ function MentionOnlyAnchor({
   const dateIso = dateFromHref(href);
   if (dateIso) return <DateChip iso={dateIso} />;
   if (alm) return alm;
+  const attachment = attachmentLinkFromHref(href);
+  if (attachment) return <AttachmentLink id={attachment.id}>{children}</AttachmentLink>;
   return (
     <a href={href} {...rest}>
       {children}
@@ -208,6 +218,9 @@ function WikiAnchor({
   const dateIso = dateFromHref(href);
   if (dateIso) return <DateChip iso={dateIso} />;
   if (alm) return alm;
+  // 첨부 링크(N9) — 위키 라우터 Link로 그리면 basename이 붙어 없는 화면으로 간다. 칩·재생기로 승격한다.
+  const attachment = attachmentLinkFromHref(href);
+  if (attachment) return <AttachmentLink id={attachment.id}>{children}</AttachmentLink>;
   if (href.startsWith("/")) {
     // pathname이 생성 화면일 때만 부재 링크로 표시 — 본문 중간의 우연한 substring 매치 방지
     const missing = href.split("?")[0].endsWith("/pages/new");
@@ -491,6 +504,7 @@ export function MarkdownView({
   depth = 0,
   onTaskToggle,
   onDecorationsChange,
+  pageId,
 }: MarkdownViewProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   // spaceId가 있어야 [[제목]]을 어느 스페이스에서 찾을지 정해진다 — 없으면 위키 링크 모드가 아니다.
@@ -511,10 +525,18 @@ export function MarkdownView({
       if (bodyRef.current && clearHighlights(bodyRef.current) > 0) clearedHighlights.current = true;
     },
   });
+  // 첨부 칩 메타(N9)도 같은 규칙 — 반영 직전에 하이라이트를 걷고 반영 뒤 알린다.
+  const attachmentMeta = useAttachmentMeta(pageId, collectAttachmentLinkIds(source), {
+    beforeChange: () => {
+      if (bodyRef.current && clearHighlights(bodyRef.current) > 0) clearedHighlights.current = true;
+    },
+  });
   const lastCards = useRef(almCards);
+  const lastAttachmentMeta = useRef(attachmentMeta);
   useEffect(() => {
-    const changed = lastCards.current !== almCards;
+    const changed = lastCards.current !== almCards || lastAttachmentMeta.current !== attachmentMeta;
     lastCards.current = almCards;
+    lastAttachmentMeta.current = attachmentMeta;
     if (!changed && !clearedHighlights.current) return;
     clearedHighlights.current = false;
     onDecorationsChange?.();
@@ -575,23 +597,25 @@ export function MarkdownView({
 
   return (
     <AlmCardsContext.Provider value={almCards}>
-      <div className="markdown-body" ref={bodyRef}>
-        {/* remarkDirective가 `:::`·`::` 문법을 노드로 만들고 remarkColumns/remarkToc가 그걸 div로
-          * 매핑한다 — 순서가 뒤바뀌면 매핑할 노드가 아직 없다. */}
-        <ReactMarkdown
-          // 기본 urlTransform은 http(s)·mailto 등만 허용해 `user:` 멘션 href를 지운다 — 이 스킴만 통과
-          urlTransform={(url) => (mentionUserIdFromHref(url) || dateFromHref(url) ? url : defaultUrlTransform(url))}
-          // 수식은 `$$`만 — 홑 `$`를 수식 구분자로 두면 "가격은 $5 에서 $10"처럼 흔한 문장이 통째로
-          // 수식이 된다(W27-2 실측). 인라인은 한 줄 `$$…$$`, 블록은 세 줄.
-          remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkDisplayMath, remarkDirective, remarkTextColors, remarkBookmark, remarkDetails, remarkExcerpt, remarkStatus, remarkColumns, remarkAlerts, remarkToc, remarkContentMacros]}
-          // rehypeMermaid·rehypeKatex는 rehypeHighlight **앞**이다 — 하이라이터가 토큰 span으로
-          // 쪼개고 나면 원문을 되모을 수 없고, mermaid/math는 hljs에 등록된 언어도 아니다.
-          rehypePlugins={[rehypeSlug, rehypeTableSpans, rehypeMermaid, rehypeKatex, [rehypeHighlight, { detect: false }]]}
-          components={components}
-        >
-          {source}
-        </ReactMarkdown>
-      </div>
+      <AttachmentMetaContext.Provider value={attachmentMeta}>
+        <div className="markdown-body" ref={bodyRef}>
+          {/* remarkDirective가 `:::`·`::` 문법을 노드로 만들고 remarkColumns/remarkToc가 그걸 div로
+            * 매핑한다 — 순서가 뒤바뀌면 매핑할 노드가 아직 없다. */}
+          <ReactMarkdown
+            // 기본 urlTransform은 http(s)·mailto 등만 허용해 `user:` 멘션 href를 지운다 — 이 스킴만 통과
+            urlTransform={(url) => (mentionUserIdFromHref(url) || dateFromHref(url) ? url : defaultUrlTransform(url))}
+            // 수식은 `$$`만 — 홑 `$`를 수식 구분자로 두면 "가격은 $5 에서 $10"처럼 흔한 문장이 통째로
+            // 수식이 된다(W27-2 실측). 인라인은 한 줄 `$$…$$`, 블록은 세 줄.
+            remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkDisplayMath, remarkDirective, remarkTextColors, remarkBookmark, remarkDetails, remarkExcerpt, remarkStatus, remarkColumns, remarkAlerts, remarkToc, remarkContentMacros]}
+            // rehypeMermaid·rehypeKatex는 rehypeHighlight **앞**이다 — 하이라이터가 토큰 span으로
+            // 쪼개고 나면 원문을 되모을 수 없고, mermaid/math는 hljs에 등록된 언어도 아니다.
+            rehypePlugins={[rehypeSlug, rehypeTableSpans, rehypeMermaid, rehypeKatex, [rehypeHighlight, { detect: false }]]}
+            components={components}
+          >
+            {source}
+          </ReactMarkdown>
+        </div>
+      </AttachmentMetaContext.Provider>
     </AlmCardsContext.Provider>
   );
 }

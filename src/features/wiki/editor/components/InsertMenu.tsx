@@ -28,9 +28,11 @@ export interface InsertMenuProps {
    * 그대로 재사용하므로 "이모지" 항목이 이 팝오버에도 그대로 노출되기 때문). */
   onOpenEmoji?: () => void;
   onUploadImage?: () => void;
+  /** action: "uploadFile" 항목(파일 첨부, N9) 선택 시 형식 제한 없는 파일 선택기를 연다 */
+  onUploadFile?: () => void;
 }
 
-export function InsertMenu({ editor, onOpenEmoji, onUploadImage }: InsertMenuProps) {
+export function InsertMenu({ editor, onOpenEmoji, onUploadImage, onUploadFile }: InsertMenuProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -83,6 +85,10 @@ export function InsertMenu({ editor, onOpenEmoji, onUploadImage }: InsertMenuPro
     }
     if (item.action === "uploadImage") {
       onUploadImage?.();
+      return;
+    }
+    if (item.action === "uploadFile") {
+      onUploadFile?.();
       return;
     }
     // 슬래시 메뉴의 command 핸들러와 동일하게, item.run 전에 에디터 포커스를 보장한다 —

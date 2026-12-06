@@ -112,7 +112,7 @@ export function PageVersionPage() {
         </Banner>
       )}
       <h1 className="history-version-title">{meta.title}</h1>
-      <MarkdownView markdown={meta.body} spaceId={spaceId} />
+      <MarkdownView markdown={meta.body} spaceId={spaceId} pageId={pageId} />
       <RestoreVersionDialog
         open={restoreOpen}
         onOpenChange={setRestoreOpen}

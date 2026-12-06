@@ -44,12 +44,19 @@ import {
   UploadRail,
   type ImageUploadTaskView,
 } from "./components/UploadRail";
+import {
+  AttachmentChipDecoration,
+  ATTACHMENT_META_REFRESH,
+  type AttachmentChipMeta,
+} from "./extensions/attachmentChipDecoration";
+import { attachmentDownloadHref, collectAttachmentLinkIds } from "../lib/attachmentLink";
 import { safeParse, serializeMarkdown } from "./markdown";
 import { editorRegistry } from "./editorTestRegistry";
 import {
   confirmAttachments,
   deleteAttachment,
   inlineAttachmentUrl,
+  listAttachments,
   uploadAttachment,
 } from "../store/wikiStore";
 
@@ -57,6 +64,8 @@ const INLINE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "ima
 
 interface ImageUploadTask extends ImageUploadTaskView {
   file: File;
+  /** image = 기존 이미지 노드(pending 업로드), file = 본문 파일 칩(N9, 확정 업로드 + 링크) */
+  kind: "image" | "file";
 }
 
 export interface WikiEditorHandle {
@@ -190,6 +199,10 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
     // 레지스트리 등록을 잘못 지우지 않도록 신원을 대조한다 (비동기 create/destroy 경합 방지)
     const selfEditorRef = useRef<Editor | null>(null);
     const imageInputRef = useRef<HTMLInputElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    // 본문 파일 칩의 메타(id → 파일명·크기·형식) — 칩 데코레이션이 크기를 붙이는 근거(N9).
+    // 문서의 첨부 목록 + 이번 세션에서 올린 응답으로 채운다. 데코레이션 플러그인이 ref로 읽는다.
+    const attachmentMetaRef = useRef(new Map<string, AttachmentChipMeta>());
     // 이번 편집 세션에서 업로드한 attachment id→본문 URL. 저장 성공/취소 시 정리 정책의 근거다.
     const pendingUploadsRef = useRef(new Map<string, string>());
     const activeUploadControllersRef = useRef(new Map<string, AbortController>());
@@ -256,11 +269,14 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           onStateChange: setSlashMenu,
           onOpenEmoji: () => setEmojiPickerOpen(true),
           onUploadImage: () => imageInputRef.current?.click(),
+          onUploadFile: () => fileInputRef.current?.click(),
         }),
         // Ctrl/⌘+K → 인라인 링크 팝오버(WIKI-1 B2). 화면 전용이라 base.ts가 아니라 여기다.
         LinkEditShortcut,
         UrlPaste.configure({ onPaste: setPasteMenu }),
         AlertDecoration,
+        // 본문 파일 칩(N9) — 첨부 링크 마크를 칩으로 꾸미기만 한다(새 노드 없음 → 스키마 버전 불변)
+        AttachmentChipDecoration.configure({ getMeta: () => attachmentMetaRef.current }),
         // `::toc` 텍스트 문단 폴백 — 배포 전부터 있던 공동 편집 방(Yjs 상태)은 목차가 노드가 아니다(WIKI-1 리뷰 I1)
         TocDecoration,
         BlockShortcuts,
@@ -351,12 +367,13 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       updateUploadTask(task.id, { status: "uploading", progress: 0, error: undefined });
       try {
         const attachment = await uploadAttachment(pageId, task.file, {
-          pending: true,
+          // 이미지만 pending(저장 시 확정·정리) — 파일 칩은 확정 첨부로 올린다(placeUploadedFile 주석)
+          ...(task.kind === "image" ? { pending: true } : {}),
           signal: controller.signal,
           onProgress: (progress) => updateUploadTask(task.id, { progress }),
         });
         if (!acceptingUploadsRef.current || editor.isDestroyed) {
-          await deleteAttachment(attachment.id).catch(() => undefined);
+          if (task.kind === "image") await deleteAttachment(attachment.id).catch(() => undefined);
           return null;
         }
         updateUploadTask(task.id, { status: "placing", progress: 100 });
@@ -368,7 +385,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           status: cancelled ? "cancelled" : "failed",
           error: cancelled
             ? undefined
-            : error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.",
+            : error instanceof Error ? error.message : `${task.kind === "image" ? "이미지" : "파일"} 업로드에 실패했습니다.`,
         });
         return null;
       } finally {
@@ -436,6 +453,52 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       return true;
     };
 
+    const refreshAttachmentChips = () => {
+      if (editor && !editor.isDestroyed) {
+        editor.view.dispatch(editor.state.tr.setMeta(ATTACHMENT_META_REFRESH, true));
+      }
+    };
+
+    /**
+     * 비이미지 첨부를 본문에 칩으로 넣는다(N9). 저장형은 일반 링크 `[파일명](/api/wiki/attachments/{id})`이고
+     * 뒤에 마크 없는 공백을 하나 붙여 이어 치는 글자가 링크에 빨려 들지 않게 한다.
+     *
+     * 업로드는 pending이 아니라 **확정 첨부**다 — 서버의 pending 확정은 본문에 인라인 경로가 있어야 하는데
+     * 파일 칩은 내려받기 경로를 쓴다. 컨플처럼 편집 중 올린 파일은 곧바로 페이지 첨부가 되고, 칩을 지워도
+     * 첨부 목록에 남는다(거기서 지운다). 같은 이름을 다시 올리면 서버가 같은 id의 새 버전으로 쌓는다.
+     */
+    const placeUploadedFile = (
+      task: ImageUploadTask,
+      attachment: Attachment,
+      position?: number,
+    ): boolean => {
+      if (!acceptingUploadsRef.current || editor.isDestroyed) return false;
+      attachmentMetaRef.current.set(attachment.id, {
+        filename: attachment.filename,
+        sizeBytes: attachment.sizeBytes,
+        contentType: attachment.contentType,
+      });
+      const content = [
+        {
+          type: "text",
+          text: attachment.filename || task.file.name,
+          marks: [{ type: "link", attrs: { href: attachmentDownloadHref(attachment.id) } }],
+        },
+        { type: "text", text: " " },
+      ];
+      const inserted = position === undefined
+        ? editor.chain().focus().insertContent(content).run()
+        : editor.chain().focus().insertContentAt(position, content).run();
+      if (!inserted) {
+        // 확정 첨부는 지우지 않는다 — 같은 이름의 기존 첨부 새 버전일 수 있다(지우면 그 첨부가 통째로 사라진다)
+        updateUploadTask(task.id, { status: "failed", error: "파일을 문서에 넣지 못했습니다. 첨부 목록에는 올라가 있습니다." });
+        return false;
+      }
+      refreshAttachmentChips();
+      setUploadTasks((current) => current.filter((candidate) => candidate.id !== task.id));
+      return true;
+    };
+
     const runUploadTasks = async (tasks: ImageUploadTask[], position?: number) => {
       // 전송은 독립적이므로 동시에 시작하고, 문서 삽입만 선택 순서대로 처리한다.
       const uploads = tasks.map((task) => performUpload(task));
@@ -443,31 +506,43 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       for (let index = 0; index < uploads.length; index += 1) {
         const attachment = await uploads[index];
         if (!attachment) continue;
-        const inserted = await placeUploadedImage(tasks[index], attachment, insertAt);
+        const task = tasks[index];
+        if (task.kind === "file") {
+          const before = editor.state.doc.content.size;
+          const inserted = placeUploadedFile(task, attachment, insertAt);
+          if (inserted && insertAt !== undefined) insertAt += editor.state.doc.content.size - before;
+          continue;
+        }
+        const inserted = await placeUploadedImage(task, attachment, insertAt);
         if (inserted && insertAt !== undefined) insertAt += 1;
       }
     };
 
-    const uploadImages = async (files: File[], position?: number) => {
+    /**
+     * 파일 업로드 진입점 — 이미지(PNG·JPEG·GIF·WebP)는 이미지 노드로, 그 밖은 본문 파일 칩으로 나눈다(N9).
+     * 예전에는 이미지가 아니면 거부했다. 동영상·오디오도 칩으로 들어가고, 서버가 재생 가능 형식으로
+     * 판정했으면 보기 화면이 재생기로 그린다.
+     */
+    const uploadFiles = async (files: File[], position?: number) => {
       if (!editor) return;
       if (!pageId) {
-        setUploadError("이미지를 올리려면 페이지를 먼저 저장해야 합니다.");
+        setUploadError(files.every((file) => INLINE_IMAGE_TYPES.has(file.type))
+          ? "이미지를 올리려면 페이지를 먼저 저장해야 합니다."
+          : "파일을 올리려면 페이지를 먼저 저장해야 합니다.");
         return;
       }
-      const images = files.filter((file) => INLINE_IMAGE_TYPES.has(file.type));
-      if (images.length !== files.length) {
-        setUploadError("PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.");
-      } else {
-        setUploadError(null);
-      }
-
-      const tasks = images.map((file): ImageUploadTask => ({
-        id: `image-upload-${uploadSequenceRef.current += 1}`,
-        file,
-        filename: file.name,
-        progress: 0,
-        status: "uploading",
-      }));
+      setUploadError(null);
+      const tasks = files.map((file): ImageUploadTask => {
+        const kind = INLINE_IMAGE_TYPES.has(file.type) ? "image" : "file";
+        return {
+          id: `${kind}-upload-${uploadSequenceRef.current += 1}`,
+          file,
+          kind,
+          filename: file.name,
+          progress: 0,
+          status: "uploading",
+        };
+      });
       setUploadTasks((current) => [...current, ...tasks]);
       await runUploadTasks(tasks, position);
     };
@@ -488,13 +563,13 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
     const handleFileInput = (event: ChangeEvent<HTMLInputElement>) => {
       const files = event.currentTarget.files ? filesFrom(event.currentTarget.files) : [];
       event.currentTarget.value = "";
-      if (files.length) void uploadImages(files);
+      if (files.length) void uploadFiles(files);
     };
     const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
       const files = filesFrom(event.clipboardData.files);
       if (!files.length) return;
       event.preventDefault();
-      void uploadImages(files);
+      void uploadFiles(files);
     };
     const handleDrop = (event: DragEvent<HTMLDivElement>) => {
       const files = filesFrom(event.dataTransfer.files);
@@ -502,7 +577,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       event.preventDefault();
       event.stopPropagation();
       const position = editor?.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-      void uploadImages(files, position);
+      void uploadFiles(files, position);
     };
 
     // @tiptap/suggestion은 트랜잭션(state.apply) 기반이라 blur만으로는 onExit이 발화하지 않는다 —
@@ -535,6 +610,26 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
         activeUploadControllersRef.current.clear();
       };
     }, []);
+
+    // 저장된 본문의 파일 칩 크기 — 문서에 첨부 링크가 있을 때만 그 문서의 첨부 목록을 한 번 읽는다.
+    // 실패는 조용히 둔다(칩은 아이콘·파일명만으로도 동작한다).
+    useEffect(() => {
+      if (!editor || editor.isDestroyed || !pageId) return;
+      if (collectAttachmentLinkIds(serializeMarkdown(editor.getJSON())).length === 0) return;
+      let cancelled = false;
+      void listAttachments(pageId)
+        .then((list) => {
+          if (cancelled) return;
+          for (const a of list) {
+            attachmentMetaRef.current.set(a.id, { filename: a.filename, sizeBytes: a.sizeBytes, contentType: a.contentType });
+          }
+          if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(ATTACHMENT_META_REFRESH, true));
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }, [editor, pageId]);
 
     const macroContext = useMemo(() => ({ spaceId }), [spaceId]);
     useEffect(() => {
@@ -569,12 +664,23 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           aria-label="이미지 파일 선택"
           onChange={handleFileInput}
         />
+        {/* 형식 제한 없는 첨부(N9) — 이미지가 아닌 파일은 본문 파일 칩이 된다 */}
+        <input
+          ref={fileInputRef}
+          className="wiki-editor-image-input"
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-label="첨부할 파일 선택"
+          onChange={handleFileInput}
+        />
         {editor && (
           <TopToolbar
             editor={editor}
             emojiPickerOpen={emojiPickerOpen}
             onEmojiPickerOpenChange={setEmojiPickerOpen}
             onUploadImage={() => imageInputRef.current?.click()}
+            onUploadFile={() => fileInputRef.current?.click()}
           />
         )}
         {editor && <TableToolbar editor={editor} />}

@@ -733,6 +733,8 @@ export function PageViewPage() {
           <MarkdownView
             markdown={page.body}
             spaceId={space.id}
+            // 본문 첨부 칩·동영상/오디오의 메타는 이 문서의 첨부 목록에서 읽는다(N9)
+            pageId={page.id}
             // 보관 중엔 편집이 막힌다 — 체크박스도 읽기 전용으로 둔다(읽기 전용 인스턴스도 같다)
             onTaskToggle={page.archivedAt || readOnly ? undefined : handleTaskToggle}
             onDecorationsChange={bumpDecorations}

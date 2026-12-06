@@ -169,6 +169,9 @@ export const approveMigrationDeletes = impl.approveMigrationDeletes;
 export const updateMigrationCredentials = impl.updateMigrationCredentials;
 export const retryMigrationBlobs = impl.retryMigrationBlobs;
 export const fetchInlineAttachment = impl.fetchInlineAttachment;
+// 본문 파일 칩·동영상/오디오(N9) — 인증 내려받기(Blob)와 익명 인스턴스 전용 스트리밍 주소
+export const fetchAttachmentContent = impl.fetchAttachmentContent;
+export const attachmentStreamUrl = impl.attachmentStreamUrl;
 export const deleteAttachment = impl.deleteAttachment;
 export const searchContent = impl.searchContent;
 

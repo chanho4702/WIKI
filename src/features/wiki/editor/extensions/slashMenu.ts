@@ -20,6 +20,7 @@ import {
   ListTree,
   Table,
   Image,
+  Paperclip,
   Smile,
   FileInput,
   BadgeCheck,
@@ -68,7 +69,7 @@ export interface SlashItem {
    * action이 있으면 호출부(이 파일의 Suggestion command, InsertMenu.tsx의 select)가 run 대신
    * 등록된 오픈 콜백을 호출한다 — run은 그 경우 아무 것도 하지 않는 no-op으로 둔다.
    */
-  action?: "openEmoji" | "uploadImage";
+  action?: "openEmoji" | "uploadImage" | "uploadFile";
   /**
    * 다른 제품이 설치돼 있어야 의미가 있는 항목(W3 "ALM 이슈"). 설치 옵션(`products`)을 아직 모르거나
    * 그 제품이 꺼져 있으면 슬래시 메뉴·요소 브라우저에서 숨긴다 — 넣어 봐야 일반 링크로만 보인다.
@@ -495,6 +496,15 @@ export const SLASH_ITEMS: SlashItem[] = [
     action: "uploadImage",
     run: () => {},
   },
+  // 본문 파일 칩(N9) — 저장은 일반 링크 `[파일명](/api/wiki/attachments/{id})`, 편집기·보기가 칩으로 승격한다
+  {
+    id: "fileUpload",
+    label: "파일 첨부",
+    description: "파일을 업로드해 본문에 파일 칩을 넣습니다",
+    icon: Paperclip,
+    action: "uploadFile",
+    run: () => {},
+  },
   {
     id: "image",
     label: "이미지 (URL)",
@@ -544,6 +554,7 @@ const SLASH_META: Record<string, { group: SlashGroup; keywords: string[] }> = {
   status: { group: "패널·강조", keywords: ["상태", "status", "lozenge", "배지", "badge", "라벨색"] },
   toggle: { group: "레이아웃", keywords: ["toggle", "expand", "details", "접기", "펼치기", "토글"] },
   imageUpload: { group: "미디어", keywords: ["image", "upload", "picture", "img", "사진", "그림", "파일"] },
+  fileUpload: { group: "미디어", keywords: ["file", "attachment", "upload", "첨부", "파일", "문서", "동영상", "오디오", "video", "audio", "zip", "pdf"] },
   image: { group: "미디어", keywords: ["image", "url", "picture", "img", "사진", "그림", "링크"] },
   emoji: { group: "미디어", keywords: ["emoji", "emoticon", "이모티콘", "smile", ":"] },
   mermaid: { group: "미디어", keywords: ["mermaid", "diagram", "flowchart", "다이어그램", "순서도", "차트"] },
@@ -698,6 +709,8 @@ export interface SlashMenuOptions {
   onOpenEmoji: () => void;
   /** action: "uploadImage" 항목이 선택됐을 때 숨은 파일 선택기를 연다 */
   onUploadImage: () => void;
+  /** action: "uploadFile" 항목(파일 첨부, N9)이 선택됐을 때 형식 제한 없는 파일 선택기를 연다 */
+  onUploadFile: () => void;
 }
 
 /** PageUp/PageDown 한 번에 건너뛰는 행 수 */
@@ -707,11 +720,11 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
   name: "slashMenu",
 
   addOptions() {
-    return { onStateChange: () => {}, onOpenEmoji: () => {}, onUploadImage: () => {} };
+    return { onStateChange: () => {}, onOpenEmoji: () => {}, onUploadImage: () => {}, onUploadFile: () => {} };
   },
 
   addProseMirrorPlugins() {
-    const { onStateChange, onOpenEmoji, onUploadImage } = this.options;
+    const { onStateChange, onOpenEmoji, onUploadImage, onUploadFile } = this.options;
     // 설치 옵션을 미리 데운다 — 항목 필터는 동기라 "/"를 누르기 전에 받아 둬야 조건부 항목이 보인다.
     void getPlatformFeatures().catch(() => {});
     let entries: SlashMenuEntry[] = [];
@@ -789,6 +802,10 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
           }
           if (item.action === "uploadImage") {
             onUploadImage();
+            return;
+          }
+          if (item.action === "uploadFile") {
+            onUploadFile();
             return;
           }
           item.run(editor);

@@ -48,4 +48,13 @@ describe("apiClient 인스턴스 설정", () => {
     expect(readOnly.USE_BACKEND).toBe(true);
     expect(readOnly.AUTH_GATE_ENABLED).toBe(false);
   });
+
+  it("공개 문서 빌드는 첨부 인라인을 미디어 요소가 직접 스트리밍할 주소로 준다(익명 GET·Range)", async () => {
+    vi.stubEnv("VITE_WIKI_READONLY", "true");
+    vi.stubEnv("VITE_WIKI_API_PREFIX", "/api/docs");
+    vi.resetModules();
+    const { attachmentStreamUrl, attachmentUrl } = await import("./api/attachments");
+    expect(attachmentStreamUrl("5")).toBe("/api/docs/attachments/5/inline");
+    expect(attachmentUrl("5")).toBe("/api/docs/attachments/5");
+  });
 });
