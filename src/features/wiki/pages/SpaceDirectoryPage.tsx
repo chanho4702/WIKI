@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Avatar, EmptyState, Select, Table, TextField } from "@chanho/react";
+import { EmptyState, Select, Table, TextField } from "@chanho/react";
 import { Star } from "lucide-react";
 import type { TableColumn } from "@chanho/react";
 import type { Space, User } from "../store/types";
@@ -9,6 +9,7 @@ import { useStarredSpaces } from "../lib/starredSpaces";
 import { usePersonName } from "../lib/userName";
 import { useReadOnly } from "../lib/readOnly";
 import { TruncatedText } from "../components/TruncatedText";
+import { SpaceTile } from "../components/SpaceTile";
 
 export interface SpaceDirectoryPageProps {
   spaces: Space[];
@@ -86,7 +87,7 @@ export function SpaceDirectoryPage({ spaces }: SpaceDirectoryPageProps) {
           aria-label={`${space.name} (${space.key})`}
           onClick={() => navigate(`/spaces/${space.id}`)}
         >
-          <Avatar name={space.name} color="auto" size="small" />
+          <SpaceTile id={space.id} name={space.name} />
           <TruncatedText text={space.name} />
         </button>
       ),
@@ -168,13 +169,7 @@ export function SpaceDirectoryPage({ spaces }: SpaceDirectoryPageProps) {
               // 캡처(space 페이지.png): [정사각 아이콘 타일 좌상단 ↔ 별표 우상단] + [이름] 세로 배치
               <li key={space.id} className="space-directory-card">
                 <div className="space-directory-card-top">
-                  <Avatar
-                    className="space-directory-card-icon"
-                    name={space.name}
-                    color="auto"
-                    size="large"
-                    aria-hidden="true"
-                  />
+                  <SpaceTile className="space-directory-card-icon" id={space.id} name={space.name} size="medium" />
                   <button
                     type="button"
                     className="space-directory-star"

@@ -70,7 +70,7 @@ function WatchToggle({
   return (
     <Button
       size="small"
-      variant="subtle"
+      variant="ghost"
       iconOnly
       disabled={busy}
       aria-pressed={watching}

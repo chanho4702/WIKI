@@ -24,6 +24,11 @@ export interface EmojiPickerProps {
   triggerLabel?: string;
   /** 트리거에 Smile 아이콘 대신 현재 선택된 이모지를 보여준다. */
   triggerChar?: string | null;
+  /**
+   * 고른 이모지가 없을 때 아이콘 옆에 보일 글자(예: "아이콘 추가") — 아이콘만으로는 무엇을 하는 자리인지
+   * 드러나지 않았다(Work 리디자인 §6.3 발견성). 접근 이름은 triggerLabel 그대로다.
+   */
+  triggerText?: string;
   /** 지정하면 팝오버 하단에 "이모지 제거" 버튼을 렌더한다(현재 값이 있을 때의 해제 경로). */
   onClear?: () => void;
 }
@@ -45,7 +50,7 @@ const EMOJI_GRID_COLUMNS = 6;
  * Enter로 내비게이션한다(W7 T1, EmojiPicker ARIA 정합 — W6 리뷰 Issue #1).
  */
 export function EmojiPicker({
-  editor, open: openProp, onOpenChange: onOpenChangeProp, onPick, triggerLabel, triggerChar, onClear,
+  editor, open: openProp, onOpenChange: onOpenChangeProp, onPick, triggerLabel, triggerChar, triggerText, onClear,
 }: EmojiPickerProps) {
   const [open, setOpen] = useControlledOpenState("EmojiPicker", openProp, onOpenChangeProp);
 
@@ -143,10 +148,17 @@ export function EmojiPicker({
         aria-label={triggerLabel ?? "이모지"}
         title={triggerLabel ?? "이모지"}
         aria-expanded={open}
-        className="emoji-picker-trigger"
+        className={`emoji-picker-trigger${!triggerChar && triggerText ? " emoji-picker-trigger--text" : ""}`}
         onClick={() => setOpen(!open)}
       >
-        {triggerChar ? <span aria-hidden="true">{triggerChar}</span> : <Smile size={16} aria-hidden />}
+        {triggerChar ? (
+          <span aria-hidden="true">{triggerChar}</span>
+        ) : (
+          <>
+            <Smile size={16} aria-hidden />
+            {triggerText ? <span aria-hidden="true">{triggerText}</span> : null}
+          </>
+        )}
       </button>
       {open && (
         <div className="emoji-picker-popover">

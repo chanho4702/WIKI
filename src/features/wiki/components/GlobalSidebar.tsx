@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
-import { Avatar, Dropdown, EmptyState, TextField, useToast } from "@chanho/react";
-import { Archive, ChevronRight, Clock, ListChecks, UserRound, Compass, FileText, Folder, House, MoreHorizontal, Newspaper, Plus, Settings, Star, Tag, Trash2 } from "lucide-react";
+import { Dropdown, EmptyState, TextField, useToast } from "@chanho/react";
+import { Archive, ArrowRight, ChevronRight, Clock, ListChecks, UserRound, Compass, FileText, Folder, House, MoreHorizontal, Newspaper, Plus, Settings, Star, Tag, Trash2 } from "lucide-react";
 import type { PageNode, Space } from "../store/types";
 import type { SpaceTree } from "../lib/useSpaceTree";
 import { ensurePersonalSpace, listPagesByIds, listRecentPages, searchPageTitles } from "../store/wikiStore";
 import { contentPathIn } from "../lib/contentPath";
 import { PageTree } from "./PageTree";
+import { SpaceTile } from "./SpaceTile";
 import { TreeSkeleton } from "./WikiSkeleton";
 import { useCreateContent } from "../lib/useCreateContent";
 import { CreateContentMenu } from "./CreateContentMenu";
@@ -412,12 +413,7 @@ export function GlobalSidebar({ spaces, space, tree, reloadPages, onCreateSpace,
         <>
           <div className="wiki-sidebar-header">
             <div className="space-switcher" ref={spaceSwitcherRef}>
-              <Avatar
-                className="space-switcher-avatar"
-                name={space.name}
-                color="auto"
-                size="small"
-              />
+              <SpaceTile className="space-switcher-avatar" id={space.id} name={space.name} size="medium" />
               <button
                 ref={spaceTriggerRef}
                 type="button"
@@ -428,7 +424,8 @@ export function GlobalSidebar({ spaces, space, tree, reloadPages, onCreateSpace,
                 onClick={() => setSpaceFlyoutOpen((prev) => !prev)}
                 {...overflowTitleProps(`${space.name} (${space.key})`)}
               >
-                {space.name} ({space.key})
+                <span className="space-switcher-name">{space.name}</span>
+                <span className="space-switcher-key">{space.key} · 스페이스</span>
               </button>
               {/*
                 이름에 마우스를 올리면 나타나는 "…" — 스페이스 단위 동작이 사는 자리다.
@@ -624,22 +621,23 @@ export function GlobalSidebar({ spaces, space, tree, reloadPages, onCreateSpace,
                     <button
                       type="button"
                       className="wiki-sidebar-starred-item"
+                      aria-label={`${s.name} (${s.key})`}
                       onClick={() => navigate(`/spaces/${s.id}`)}
                     >
-                      {/* 스페이스 색 아이콘 선행 — 장식이라 접근 이름은 텍스트만(aria-hidden) */}
-                      <Avatar name={s.name} color="auto" size="small" aria-hidden="true" />
-                      <TruncatedText
-                        className="wiki-sidebar-starred-name"
-                        text={`${s.name} (${s.key})`}
-                      />
+                      {/* 스페이스 타일 선행 — 장식이라 접근 이름은 aria-label(이름·키)이 맡는다 */}
+                      <SpaceTile id={s.id} name={s.name} />
+                      <TruncatedText className="wiki-sidebar-starred-name" text={s.name} />
+                      <span className="wiki-sidebar-starred-key">{s.key}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             </section>
           )}
+          {/* 그늘 사이드바 위 연보라 글자는 대비가 모자라다(명세 §1 금지 조합) — 보조 글자 + 화살표로 링크임을 알린다 */}
           <Link to="/spaces" className="wiki-sidebar-all-spaces-link">
-            모든 스페이스 보기
+            <ArrowRight className="global-nav-icon" size={16} aria-hidden="true" />
+            <span>모든 스페이스 보기</span>
           </Link>
         </div>
       )}

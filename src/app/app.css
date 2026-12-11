@@ -24,24 +24,22 @@
   --wiki-chip-accent-red-subtle-bg: var(--chanho-color-background-danger-subtle); /* wiki-chip-missing */
   --wiki-chip-accent-red-text: var(--chanho-color-text-danger);
 
-  /* 패널 — 컨플 편집기(@atlaskit/editor-core 240.1.0 EditorContentContainer CSS)의 값을 그대로 쓴다:
-   * 배경은 background.accent.*-subtlest, 아이콘은 icon.information·discovery·success·warning·danger.
-   * DS에 accent·icon 시맨틱이 없어 여기서만 정의한다(정보·오류 배경은 DS info/danger-subtle과 같은 값이라 위임). */
-  --wiki-panel-info-bg: var(--chanho-color-background-info-subtle); /* #E9F2FE */
-  --wiki-panel-note-bg: #f8eefe; /* accent.purple.subtlest */
-  --wiki-panel-success-bg: #dcfff1; /* accent.green.subtlest */
-  --wiki-panel-warning-bg: #fef7c8; /* accent.yellow.subtlest */
-  --wiki-panel-error-bg: var(--chanho-color-background-danger-subtle); /* #FFECEB */
-  --wiki-panel-info-icon: #357de8;
-  --wiki-panel-note-icon: #af59e1;
-  --wiki-panel-success-icon: #6a9a23;
-  --wiki-panel-warning-icon: #e06c00;
-  --wiki-panel-error-icon: #c9372c;
+  /* 패널·표 — Work 토큰으로 위임(명세 §1·§6.3, D-정리). 다크 값은 토큰이 테마별로 갖고 있어 다크 블록에
+   * 다시 적지 않는다. 노트는 보라 대신 청록(accent-teal) — Work 팔레트에 보라 액센트가 없다. */
+  --wiki-panel-info-bg: var(--chanho-color-background-info-subtle);
+  --wiki-panel-note-bg: var(--chanho-color-background-accent-teal-subtlest);
+  --wiki-panel-success-bg: var(--chanho-color-background-success-subtle);
+  --wiki-panel-warning-bg: var(--chanho-color-background-warning-subtle);
+  --wiki-panel-error-bg: var(--chanho-color-background-danger-subtle);
+  --wiki-panel-info-icon: var(--chanho-color-text-info);
+  --wiki-panel-note-icon: var(--chanho-color-text-accent-teal);
+  --wiki-panel-success-icon: var(--chanho-color-text-success);
+  --wiki-panel-warning-icon: var(--chanho-color-text-warning);
+  --wiki-panel-error-icon: var(--chanho-color-text-danger);
 
-  /* 표 — 컨플 표는 알파가 아닌 불투명 회색 테두리(accent.gray.subtler)와 헤더 배경(accent.gray.subtlest)이다.
-   * 알파 테두리는 칸 경계가 겹치는 곳마다 진해진다. */
-  --wiki-table-border: #dddee1;
-  --wiki-table-header-bg: #f0f1f2;
+  /* 표 — 불투명 회색 테두리(알파 테두리는 칸 경계가 겹치는 곳마다 진해진다) + 옅은 헤더 면 */
+  --wiki-table-border: var(--chanho-color-border-accent-gray-subtle);
+  --wiki-table-header-bg: var(--chanho-color-background-subtle);
 
   /* 코드 블록의 줄 높이 — <pre>와 줄 번호 거터가 반드시 공유해야 하는 값(기획 B1).
    * 컨플 코드 블록(14px / 1.5rem = 24px). 단위 없는 배수가 아니라 고정 길이인 이유: 배수는 요소마다
@@ -72,18 +70,6 @@
   --wiki-chip-accent-blue-text: var(--chanho-color-text-selected);
   --wiki-chip-accent-red-subtle-bg: var(--chanho-color-background-danger-subtle);
   --wiki-chip-accent-red-text: var(--chanho-color-text-danger);
-
-  --wiki-panel-note-bg: #35243f;
-  --wiki-panel-success-bg: #1c3329;
-  --wiki-panel-warning-bg: #332e1b;
-  --wiki-panel-info-icon: #4688ec;
-  --wiki-panel-note-icon: #bf63f3;
-  --wiki-panel-success-icon: #82b536;
-  --wiki-panel-warning-icon: #fbc828;
-  --wiki-panel-error-icon: #f15b50;
-
-  --wiki-table-border: #4b4d51;
-  --wiki-table-header-bg: #303134;
 
   /* 다크 코드 블록 배경은 background-subtle(#18191A) — 아래 값은 모두 그 위 4.5:1 이상 */
   --wiki-hljs-keyword: #fd9891;
@@ -200,8 +186,10 @@ body {
   flex: 1;
   min-width: 0;
   max-width: 520px;
-  height: 34px;
-  padding-left: var(--chanho-space-100);
+  /* 상단바(남색 크롬) 안 — input·border 토큰은 TopBar가 크롬 값으로 다시 선언한다(DS 0.19, 명세 §2) */
+  height: 36px;
+  box-sizing: border-box;
+  padding-left: var(--chanho-space-150);
   border: 1px solid var(--chanho-color-border-input);
   border-radius: var(--chanho-radius-medium);
   background: var(--chanho-color-background-input);
@@ -240,12 +228,12 @@ body {
 .wiki-global-search-field input {
   width: 100%;
   box-sizing: border-box;
-  height: 32px;
+  height: 34px;
   padding-inline: var(--chanho-space-75);
   border: 0;
   border-radius: 0;
   background: transparent;
-  font-size: var(--chanho-font-size-75);
+  font-size: var(--chanho-font-size-90);
 }
 
 .wiki-global-search-field input:hover,
@@ -264,18 +252,32 @@ body {
   white-space: nowrap;
 }
 
+/* "현재 스페이스" 범위 칩 — 크롬 위 옅은 면(neutral은 상단바에서 chrome-hovered로 바뀐다) */
 .wiki-global-search-scope {
-  padding-right: var(--chanho-space-75);
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-right: var(--chanho-space-75);
+  padding: 0 var(--chanho-space-100);
+  border-radius: var(--chanho-radius-small);
+  background: var(--chanho-color-background-neutral);
+  color: var(--chanho-color-text-default);
+  font-size: var(--chanho-font-size-75);
+  font-weight: var(--chanho-font-weight-semibold);
 }
 
 .wiki-global-search-key {
-  min-width: 34px;
-  padding: 2px var(--chanho-space-50);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 var(--chanho-space-50);
   border: 1px solid var(--chanho-color-border-default);
   border-radius: var(--chanho-radius-small);
-  background: var(--chanho-color-background-surface);
-  font-family: var(--chanho-font-family-sans);
-  text-align: center;
+  background: transparent;
+  color: var(--chanho-color-text-subtlest);
+  font-family: var(--chanho-font-family-mono);
+  font-size: var(--chanho-font-size-50);
 }
 
 .wiki-global-search-submit {
@@ -291,6 +293,19 @@ body {
     flex: 1 1 20rem;
     width: 100%;
   }
+
+  /* 가운데 열(검색 520 + 만들기)이 좌우 열보다 넓게 — 세 열이 같은 몫이면 1440px에서 검색이 360px 안팎으로
+   * 줄어 자리 표시 문구가 잘렸다. 좌우 열은 서로 같은 몫이라 가운데 정렬은 그대로다. */
+  .wiki-layout > header > div:has(> .wiki-global-search) {
+    flex-grow: 1.7;
+  }
+}
+
+/* 사이드바 제목 검색 입력 — 30px 한 줄(명세 §5.2) */
+.wiki-sidebar-content input {
+  height: 30px;
+  min-height: 30px;
+  font-size: var(--chanho-font-size-90);
 }
 
 /* 앱 로컬 커스텀 컨트롤(생 button/a)의 포커스 링을 DS 컴포넌트와 같은 토큰으로 통일한다.
@@ -365,8 +380,8 @@ body {
  * 컨텍스트 섹션 위에 고정된다(스크롤은 아래 .wiki-sidebar-body가 전담). 설계 §1.2. */
 .global-nav {
   flex-shrink: 0;
-  padding: var(--chanho-space-150);
-  border-bottom: 1px solid var(--chanho-color-border-default);
+  /* 위 12 · 좌우 10(명세 §4 사이드바 안쪽 여백) */
+  padding: var(--chanho-space-150) 10px var(--chanho-space-100);
 }
 
 .global-nav-list {
@@ -385,22 +400,26 @@ body {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--chanho-space-100);
-  min-height: 36px;
+  gap: 10px;
+  /* 항목 34px(명세 §5.2) — 아이콘 16(text.subtlest) + 글자 14/500(text.subtle) */
+  min-height: 34px;
   text-align: left;
   border: none;
   background: none;
-  padding: var(--chanho-space-75) var(--chanho-space-100);
-  border-radius: var(--chanho-radius-small);
+  padding: 0 10px;
+  border-radius: var(--chanho-radius-medium);
   cursor: pointer;
-  color: var(--chanho-color-text-default);
+  color: var(--chanho-color-text-subtle);
   font: inherit;
+  font-size: var(--chanho-font-size-100);
+  font-weight: var(--chanho-font-weight-medium);
   text-decoration: none;
   transition: background var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard), color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
 }
 
 .global-nav-item:hover {
   background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
 }
 
 /* 후속(플라이아웃 미구현) 자리표시 항목 — 비활성 표시 */
@@ -410,23 +429,23 @@ body {
   background: none;
 }
 
-.global-nav-item--active {
-  background: var(--chanho-color-background-neutral-hovered);
-  color: var(--chanho-color-text-selected);
+/* 현재 위치 = 내비 선택 알약(명세 §5.2) — 라이트는 남색 면 + 흰 글자 + 연보라 아이콘, 다크는 연보라 틴트 면 +
+ * 왼쪽 3px 연보라 막대. 막대는 토큰(border.nav-selected)이 라이트에서 면과 같은 남색이라 라이트에선 보이지 않는다. */
+.global-nav-item--active,
+.global-nav-item--active:hover {
+  background: var(--chanho-color-background-nav-selected);
+  color: var(--chanho-color-text-nav-selected);
   font-weight: var(--chanho-font-weight-semibold);
-}
-
-.global-nav-item--active::before {
-  content: "";
-  position: absolute;
-  inset: 6px auto 6px 0;
-  width: 2px;
-  border-radius: var(--chanho-radius-full);
-  background: var(--chanho-color-border-selected);
+  box-shadow: inset 3px 0 0 var(--chanho-color-border-nav-selected);
 }
 
 .global-nav-icon {
   flex-shrink: 0;
+  color: var(--chanho-color-text-subtlest);
+}
+
+.global-nav-item--active .global-nav-icon {
+  color: var(--chanho-color-icon-nav-selected);
 }
 
 /* 사이드바 헤더의 스페이스 아바타 + 스위처를 한 줄로 정렬 */
@@ -450,9 +469,10 @@ body {
 
 .wiki-sidebar-header {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--chanho-space-100);
-  padding: var(--chanho-space-300) var(--chanho-space-200) var(--chanho-space-150);
+  margin: 0 var(--chanho-space-50);
+  padding: var(--chanho-space-150) var(--chanho-space-50) var(--chanho-space-50);
   border-top: 1px solid var(--chanho-color-border-default);
 }
 
@@ -467,14 +487,32 @@ body {
 .space-switcher-trigger {
   width: 100%;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   text-align: left;
   border: 1px solid transparent;
   background: none;
-  padding: var(--chanho-space-100) var(--chanho-space-100);
-  border-radius: var(--chanho-radius-small);
+  padding: var(--chanho-space-25) var(--chanho-space-75);
+  border-radius: var(--chanho-radius-medium);
   cursor: pointer;
-  font-weight: var(--chanho-font-weight-semibold);
   color: var(--chanho-color-text-default);
+}
+/* 스페이스 머리 두 줄 — 이름(굵게) · "키 · 스페이스"(보조) */
+.space-switcher-name,
+.space-switcher-key {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-switcher-name {
+  font-size: var(--chanho-font-size-100);
+  font-weight: var(--chanho-font-weight-bold);
+  line-height: var(--chanho-font-lineHeight-100);
+}
+.space-switcher-key {
+  font-size: var(--chanho-font-size-75);
+  line-height: var(--chanho-font-lineHeight-75);
+  color: var(--chanho-color-text-subtlest);
 }
 .space-switcher-trigger:hover {
   background: var(--chanho-color-background-neutral-hovered);
@@ -488,8 +526,8 @@ body {
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
-  gap: var(--chanho-space-200);
-  padding: 0 var(--chanho-space-200);
+  gap: var(--chanho-space-150);
+  padding: 0 10px var(--chanho-space-150);
 }
 
 /* 스페이스 하단 링크(블로그·라벨·보관함·휴지통) — 예전엔 .wiki-sidebar-body의 직계 자식이라
@@ -499,6 +537,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--chanho-space-25);
+  padding-top: var(--chanho-space-100);
+  border-top: 1px solid var(--chanho-color-border-default);
 }
 
 /* 사이드바 우측 경계 드래그 핸들 — 히트 영역은 8px, 시각 표시는 hover/focus 시 가운데 4px만 */
@@ -680,20 +720,27 @@ body {
   opacity: 0.85;
 }
 
-/* 제품 워드마크(WorkPage) — 라이트·다크 두 판 중 루트 테마에 맞는 하나만 보인다 */
+/* 제품 워드마크(WorkPage) — 상단바는 테마와 무관하게 남색이라 어두운 바탕용 판 하나, 높이 26px(명세 §5.1) */
 .wiki-brand-logo {
   display: block;
   width: auto;
-  height: 28px;
+  height: 26px;
 }
-.wiki-brand-logo-dark {
-  display: none;
+
+/* 셸 스켈레톤의 상단바 자리 — 일반 스켈레톤 색(남색 알파)은 남색 크롬 위에서 보이지 않는다 */
+.wiki-shell-skeleton-chrome {
+  background: var(--chanho-color-background-chrome-hovered);
 }
-[data-theme="dark"] .wiki-brand-logo-light {
-  display: none;
+.wiki-shell-skeleton-search {
+  flex: 1 1 auto;
+  width: min(520px, 100%);
 }
-[data-theme="dark"] .wiki-brand-logo-dark {
-  display: block;
+
+/* 헤더 아바타 — 크롬 위 연보라 면 + 남색 이니셜, 크롬색 2px + 경계 1px 고리(명세 §5.1) */
+.wiki-user-avatar {
+  background: var(--chanho-color-background-chrome-brand);
+  color: var(--chanho-color-text-chrome-brand-inverse);
+  box-shadow: 0 0 0 2px var(--chanho-color-background-chrome), 0 0 0 3px var(--chanho-color-border-chrome);
 }
 
 /* W7 T6: 사이드바 별표 스페이스 섹션 — .space-flyout-*(W6 T3)과 동일한 시각 패턴을 재사용한다. */
@@ -703,11 +750,15 @@ body {
   gap: var(--chanho-space-50);
 }
 
+/* 사이드바 섹션 머리 — 11/16 semibold, 자간 +0.02em(명세 §4) */
 .wiki-sidebar-section-title {
   margin: 0;
-  font-size: var(--chanho-font-size-75);
+  padding: 0 var(--chanho-space-50);
+  font-size: var(--chanho-font-size-50);
+  line-height: var(--chanho-font-lineHeight-50);
   font-weight: var(--chanho-font-weight-semibold);
-  color: var(--chanho-color-text-subtle);
+  letter-spacing: 0.02em;
+  color: var(--chanho-color-text-subtlest);
 }
 
 .wiki-sidebar-starred-list {
@@ -723,15 +774,28 @@ body {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--chanho-space-100);
+  gap: 10px;
+  min-height: 34px;
   text-align: left;
   border: none;
   background: none;
-  padding: var(--chanho-space-100) var(--chanho-space-100);
-  border-radius: var(--chanho-radius-small);
+  padding: 0 10px;
+  border-radius: var(--chanho-radius-medium);
   cursor: pointer;
-  color: var(--chanho-color-text-default);
+  color: var(--chanho-color-text-subtle);
+  font: inherit;
+  font-size: var(--chanho-font-size-100);
+  font-weight: var(--chanho-font-weight-medium);
   transition: background var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard), color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+
+/* 스페이스 키 — 오른쪽 끝 mono 12px */
+.wiki-sidebar-starred-key {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: var(--chanho-font-family-mono);
+  font-size: var(--chanho-font-size-75);
+  color: var(--chanho-color-text-subtlest);
 }
 
 /* 스페이스명은 아이콘 옆에서 남는 폭만큼만 쓰고 넘치면 … 처리 */
@@ -744,20 +808,69 @@ body {
 
 .wiki-sidebar-starred-item:hover {
   background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
 }
 
 .wiki-sidebar-all-spaces-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  align-self: flex-start;
-  min-height: 24px;
-  font-size: var(--chanho-font-size-75);
-  color: var(--chanho-color-text-brand);
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--chanho-radius-medium);
+  font-size: var(--chanho-font-size-100);
+  font-weight: var(--chanho-font-weight-medium);
+  color: var(--chanho-color-text-subtle);
   text-decoration: none;
 }
 
 .wiki-sidebar-all-spaces-link:hover {
-  text-decoration: underline;
+  background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
+  text-decoration: none;
+}
+
+/* ── 스페이스 타일(D10) — 부드러운 틴트 6종. 저장된 색이 없어 id에서 고른다(SpaceTile.tsx) ── */
+.space-tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--chanho-radius-small);
+  font-size: var(--chanho-font-size-50);
+  font-weight: var(--chanho-font-weight-bold);
+  line-height: 1;
+}
+.space-tile--medium {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--chanho-radius-medium);
+  font-size: var(--chanho-font-size-90);
+}
+.space-tile--lavender {
+  background: var(--chanho-color-background-info-subtler);
+  color: var(--chanho-color-text-info-bolder);
+}
+.space-tile--yellow {
+  background: var(--chanho-color-background-warning-subtler);
+  color: var(--chanho-color-text-warning-bolder);
+}
+.space-tile--green {
+  background: var(--chanho-color-background-success-subtler);
+  color: var(--chanho-color-text-success-bolder);
+}
+.space-tile--red {
+  background: var(--chanho-color-background-danger-subtler);
+  color: var(--chanho-color-text-danger-bolder);
+}
+.space-tile--teal {
+  background: var(--chanho-color-background-accent-teal-subtlest);
+  color: var(--chanho-color-text-accent-teal);
+}
+.space-tile--gray {
+  background: var(--chanho-color-background-neutral-hovered);
+  color: var(--chanho-color-text-default);
 }
 
 /* 스페이스 컨텍스트 "콘텐츠" 섹션 — 별표 섹션과 동일한 세로 리듬 재사용 */
@@ -765,6 +878,18 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--chanho-space-100);
+}
+
+/* 트리 제목 검색 — 시안처럼 입력 한 줄(30px)만 보이고 라벨 "페이지 검색"은 접근 이름으로 남긴다 */
+.wiki-sidebar-content > div:has(> label + input) > label,
+.wiki-sidebar-content > div:has(> label) > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* 섹션 제목 ↔ "+"(초안 만들기)를 한 줄에 — 캡처 07-26-폴더.png의 콘텐츠 헤더 */
@@ -1049,40 +1174,113 @@ body {
   margin: 0;
 }
 
-/* PageHeader와 본문 사이 간격 */
-.page-view-header {
-  margin-bottom: var(--chanho-space-200);
+/* 문서 상단 바(48px, 명세 §6.2) — .wiki-content의 직계 자식이라 본문 영역 전체 폭을 쓴다. 콘텐츠 여백만큼
+ * 음수 마진으로 가장자리까지 펴고, 스크롤해도 위에 붙어 문서 액션이 늘 손에 닿게 한다. */
+.page-view-bar {
+  position: sticky;
+  top: calc(-1 * var(--wiki-content-pad-y));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--chanho-space-150);
+  min-height: 48px;
+  box-sizing: border-box;
+  margin: calc(-1 * var(--wiki-content-pad-y)) calc(-1 * var(--wiki-content-pad-x)) var(--chanho-space-400);
+  padding: var(--chanho-space-50) var(--chanho-space-300) var(--chanho-space-50) var(--chanho-space-500);
+  border-bottom: 1px solid var(--chanho-color-border-default);
+  background: var(--chanho-color-background-surface);
 }
 
-/* 액션 개수가 늘어나도 제목을 한 글자 폭으로 누르지 않는다. 실제 본문 폭을 기준으로
- * 제목·액션 줄을 나누므로 사이드바를 넓히거나 태블릿에서 읽을 때도 같은 규칙이 적용된다. */
-.page-view-header > div:has(> h1) {
+.page-view-crumbs {
+  flex: 1;
+  min-width: 0;
+}
+.page-view-crumbs ol {
+  display: flex;
+  align-items: center;
+  gap: var(--chanho-space-75);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--chanho-font-size-75);
+  line-height: var(--chanho-font-lineHeight-75);
+  color: var(--chanho-color-text-subtlest);
+}
+.page-view-crumbs li {
+  display: flex;
+  align-items: center;
+  gap: var(--chanho-space-75);
+  min-width: 0;
+  flex-shrink: 1;
+}
+.page-view-crumbs li:last-child {
+  flex-shrink: 2;
+}
+.page-view-crumbs a,
+.page-view-crumbs [aria-current="page"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-view-crumbs a {
+  color: inherit;
+  text-decoration: none;
+}
+.page-view-crumbs a:hover {
+  color: var(--chanho-color-text-default);
+  text-decoration: underline;
+}
+.page-view-crumbs [aria-current="page"] {
+  color: var(--chanho-color-text-subtle);
+}
+.page-view-crumbs svg {
+  flex: none;
+}
+
+.page-view-actions {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--chanho-space-50);
+}
+.page-view-actions-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--chanho-space-75);
+  background: var(--chanho-color-border-default);
 }
 
-.page-view-header > div > h1 {
-  flex-basis: min(100%, 20ch);
-  margin-block: 0;
+/* 제목 32/40 한 덩어리(명세 §4) — 액션이 빠져 제목이 본문 폭을 다 쓴다 */
+.page-view-header {
+  margin-bottom: var(--chanho-space-150);
+}
+
+.page-view-header > h1 {
+  margin: 0;
   font-size: var(--wiki-document-title-size);
   line-height: var(--wiki-document-title-line-height);
+  font-weight: var(--chanho-font-weight-bold);
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
 
-.page-view-header > div:has(> h1) > div {
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
-}
-
+/* 바이라인 한 줄 — 편집자·수정일·조회·소유자·검증·초안(13px, 명세 §6.2) */
 .page-view-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--chanho-space-100);
+  gap: var(--chanho-space-100) var(--chanho-space-150);
   margin-bottom: var(--chanho-space-300);
   color: var(--chanho-color-text-subtle);
-  font-size: var(--chanho-font-size-100);
+  font-size: var(--chanho-font-size-90);
+  line-height: var(--chanho-font-lineHeight-90);
+}
+.page-view-meta .page-view-person {
+  color: var(--chanho-color-text-default);
+  font-weight: var(--chanho-font-weight-medium);
 }
 
 /* ── 목차 (.page-toc — TableOfContents 전용 스코프) ── */
@@ -1098,8 +1296,8 @@ body {
 @media (min-width: 1440px) {
   .page-view:not(.page-view--full):has(> .page-toc:not(.page-toc--inline)) {
     display: grid;
-    grid-template-columns: minmax(0, var(--wiki-document-width)) 240px;
-    column-gap: var(--chanho-space-400);
+    grid-template-columns: minmax(0, var(--wiki-document-width)) 248px;
+    column-gap: var(--chanho-space-500);
     justify-content: center;
     max-width: none;
   }
@@ -1115,20 +1313,57 @@ body {
     grid-row: 1 / span 40;
     align-self: start;
     position: sticky;
-    top: 140px;
-    max-height: calc(100vh - 200px);
+    top: 72px;
+    max-height: calc(100vh - 160px);
     overflow-y: auto;
     margin-bottom: 0;
-    padding: var(--chanho-space-100) var(--chanho-space-200);
+    padding: 0;
     background: transparent;
-    border-left: 2px solid var(--chanho-color-border-default);
+    border-left: 0;
     border-radius: 0;
+  }
+
+  /* 레일 목차 — 머리 "목차"(11px 라벨) + 1px 선, 지금 읽는 절은 왼쪽 2px 연보라 막대(명세 §6.2) */
+  .page-view:not(.page-view--full) > .page-toc:not(.page-toc--inline)::before {
+    content: "목차";
+    display: block;
+    margin-bottom: var(--chanho-space-100);
+    font-size: var(--chanho-font-size-50);
+    line-height: var(--chanho-font-lineHeight-50);
+    font-weight: var(--chanho-font-weight-semibold);
+    letter-spacing: 0.02em;
+    color: var(--chanho-color-text-subtlest);
+  }
+  .page-view:not(.page-view--full) > .page-toc:not(.page-toc--inline) > ul {
+    border-left: 1px solid var(--chanho-color-border-default);
+  }
+  .page-view:not(.page-view--full) > .page-toc:not(.page-toc--inline) li {
+    margin: 0;
+  }
+  .page-view:not(.page-view--full) > .page-toc:not(.page-toc--inline) a {
+    display: block;
+    margin-left: -1px;
+    padding: 5px 0 5px var(--chanho-space-150);
+    border-left: 2px solid transparent;
+    border-radius: 0;
+    font-size: var(--chanho-font-size-90);
+    line-height: 18px;
+  }
+  .page-view:not(.page-view--full) > .page-toc:not(.page-toc--inline) .page-toc-level-2 {
+    padding-left: var(--chanho-space-150);
+  }
+  .page-view:not(.page-view--full) > .page-toc:not(.page-toc--inline) .page-toc-level-3 {
+    padding-left: var(--chanho-space-300);
+  }
+  .page-view:not(.page-view--full) > .page-toc:not(.page-toc--inline) a.page-toc-active {
+    border-left-color: var(--chanho-color-border-selected);
+    color: var(--chanho-color-text-selected);
   }
 }
 
 /* 스크롤스파이 — 지금 읽는 섹션 표시. 색만으로 구분하지 않게 굵기도 함께 바꾼다 */
 .page-toc a.page-toc-active {
-  color: var(--chanho-color-text-brand);
+  color: var(--chanho-color-text-selected);
   font-weight: var(--chanho-font-weight-semibold);
 }
 
@@ -1930,7 +2165,7 @@ body {
   border: 2px solid var(--chanho-color-background-surface);
   border-radius: var(--chanho-radius-full);
   background: var(--collaboration-avatar-color);
-  color: #fff;
+  color: var(--chanho-color-text-on-chrome);
   font-size: 9px;
   font-weight: var(--chanho-font-weight-bold);
   letter-spacing: -0.04em;
@@ -2003,7 +2238,7 @@ body {
   flex: none;
   border-radius: var(--chanho-radius-full);
   background: var(--collaboration-avatar-color);
-  color: #fff;
+  color: var(--chanho-color-text-on-chrome);
   font-size: 10px;
   font-weight: var(--chanho-font-weight-bold);
 }
@@ -2091,7 +2326,7 @@ body {
   padding: 1px 5px;
   border-radius: var(--chanho-radius-small) var(--chanho-radius-small)
     var(--chanho-radius-small) 0;
-  color: #fff;
+  color: var(--chanho-color-text-on-chrome);
   max-width: min(180px, 50vw);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2671,7 +2906,7 @@ body {
   border: none;
   background: transparent;
   cursor: pointer;
-  border-radius: 50%;
+  border-radius: var(--chanho-radius-full);
 }
 .wiki-user-menu-trigger:focus-visible {
   outline: 2px solid var(--chanho-color-border-brand);
@@ -2838,15 +3073,15 @@ body {
 .txt-yellow { color: var(--wiki-txt-yellow); }
 .txt-teal { color: var(--wiki-txt-teal); }
 .txt-magenta { color: var(--wiki-txt-magenta); }
-.bg-yellow { background: var(--wiki-bg-yellow); border-radius: 2px; }
-.bg-red { background: var(--wiki-bg-red); border-radius: 2px; }
-.bg-green { background: var(--wiki-bg-green); border-radius: 2px; }
-.bg-blue { background: var(--wiki-bg-blue); border-radius: 2px; }
-.bg-purple { background: var(--wiki-bg-purple); border-radius: 2px; }
-.bg-gray { background: var(--wiki-bg-gray); border-radius: 2px; }
-.bg-orange { background: var(--wiki-bg-orange); border-radius: 2px; }
-.bg-teal { background: var(--wiki-bg-teal); border-radius: 2px; }
-.bg-magenta { background: var(--wiki-bg-magenta); border-radius: 2px; }
+.bg-yellow { background: var(--wiki-bg-yellow); border-radius: var(--chanho-radius-xsmall); }
+.bg-red { background: var(--wiki-bg-red); border-radius: var(--chanho-radius-xsmall); }
+.bg-green { background: var(--wiki-bg-green); border-radius: var(--chanho-radius-xsmall); }
+.bg-blue { background: var(--wiki-bg-blue); border-radius: var(--chanho-radius-xsmall); }
+.bg-purple { background: var(--wiki-bg-purple); border-radius: var(--chanho-radius-xsmall); }
+.bg-gray { background: var(--wiki-bg-gray); border-radius: var(--chanho-radius-xsmall); }
+.bg-orange { background: var(--wiki-bg-orange); border-radius: var(--chanho-radius-xsmall); }
+.bg-teal { background: var(--wiki-bg-teal); border-radius: var(--chanho-radius-xsmall); }
+.bg-magenta { background: var(--wiki-bg-magenta); border-radius: var(--chanho-radius-xsmall); }
 
 /* 팔레트 팝오버 — 버블 툴바 아래에 붙는다 */
 /* 색상 팔레트(컨플루언스 색상 피커 참조) — 섹션 제목 + 사각 칩 그리드 + "기본"(제거) 칩 + 현재 색 ✓ */
@@ -2952,7 +3187,7 @@ body {
   right: 0;
   bottom: 0;
   height: 3px;
-  border-radius: 1px;
+  border-radius: var(--chanho-radius-xsmall);
 }
 
 /* W4: 버전 diff */
@@ -3185,7 +3420,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   pointer-events: none;
 }
 .wiki-chip {
-  border-radius: 4px;
+  border-radius: var(--chanho-radius-small);
   padding: 0 4px;
   background: var(--wiki-chip-accent-blue-subtle-bg);
   color: var(--wiki-chip-accent-blue-text);
@@ -3732,7 +3967,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   width: 100%;
   height: 4px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--chanho-radius-full);
   overflow: hidden;
   accent-color: var(--chanho-color-background-brand);
 }
@@ -3740,7 +3975,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   background: var(--chanho-color-background-neutral);
 }
 .wiki-upload-progress::-webkit-progress-value {
-  border-radius: 999px;
+  border-radius: var(--chanho-radius-full);
   background: var(--chanho-color-background-brand);
 }
 .wiki-upload-task--failed .wiki-upload-progress,
@@ -3796,7 +4031,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
 .image-view-loading {
   padding: 16px;
   border: 1px dashed var(--chanho-color-border-default);
-  border-radius: 6px;
+  border-radius: var(--chanho-radius-medium);
   background: var(--chanho-color-background-subtle);
 }
 .image-view-broken {
@@ -3805,7 +4040,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   gap: 4px;
   padding: 16px;
   border: 1px dashed var(--chanho-color-border-default);
-  border-radius: 6px;
+  border-radius: var(--chanho-radius-medium);
   color: var(--wiki-text-subtlest);
   background: var(--chanho-color-background-subtle);
 }
@@ -3818,7 +4053,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   position: fixed;
   opacity: 1;
   transition: opacity var(--chanho-motion-duration-moderate) var(--chanho-motion-easing-standard);
-  border-radius: 4px;
+  border-radius: var(--chanho-radius-small);
   width: 20px;
   height: 20px;
   cursor: grab;
@@ -3910,7 +4145,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   justify-content: space-between;
 }
 
-/* 스페이스 아이콘 타일 — 캡처는 정사각 라운드. Avatar(원형)의 radius만 오버라이드(틴트 색은 유지). */
+/* 스페이스 아이콘 타일(SpaceTile, D10 6색) — 카드 안에서 눌리지 않게 */
 .space-directory-card-icon {
   flex-shrink: 0;
   border-radius: var(--chanho-radius-medium);
@@ -4351,7 +4586,7 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   left: 50%;
   width: 3px;
   transform: translateX(-50%);
-  border-radius: 2px;
+  border-radius: var(--chanho-radius-xsmall);
   background: var(--chanho-color-border-default);
   transition: background var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
 }
@@ -4366,7 +4601,7 @@ body.is-column-resizing .wiki-editor .ProseMirror .column-resize-handle::after {
   transform: translateX(-50%);
   width: 28px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--chanho-radius-xsmall);
   background: var(--chanho-color-border-default);
   cursor: grab;
   opacity: 0;
@@ -4399,7 +4634,7 @@ body.is-column-reordering {
   top: 0;
   bottom: 0;
   width: 3px;
-  border-radius: 2px;
+  border-radius: var(--chanho-radius-xsmall);
   background: var(--chanho-color-text-brand);
 }
 .wiki-editor .ProseMirror .column-drop-target--left::before {
@@ -4566,57 +4801,61 @@ body.is-column-reordering {
 /* ── 홈 대시보드 (/home) ─────────────────────────────────── */
 /* 글로벌 셸(AppShell)의 .wiki-content 안에 렌더되므로 별도 화면 래퍼가 없다(설계 §2). */
 .home-content {
-  max-width: 960px;
+  max-width: 1280px;
   width: 100%;
   margin: 0 auto;
   box-sizing: border-box;
-  padding: var(--chanho-space-400) var(--chanho-space-400) var(--chanho-space-600);
-  display: flex;
-  flex-direction: column;
-  gap: var(--chanho-space-500);
+  /* 페이지 거터 위 28 · 좌우 40(명세 §4) — .wiki-content 여백(24/32)에 더해지는 몫 */
+  padding: var(--chanho-space-50) var(--chanho-space-100) var(--chanho-space-600);
   container-type: inline-size;
 }
-.home-resume-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--chanho-space-200);
-  min-height: 88px;
-  padding: var(--chanho-space-200) var(--chanho-space-250);
-  border: 1px solid var(--chanho-color-border-default);
-  border-radius: var(--chanho-radius-medium);
-  background: var(--chanho-color-background-subtle);
+
+/* 머리 — 눈썹 12/16 subtlest + 제목 24/32 bold(명세 §5.3) */
+.home-head {
+  margin-bottom: var(--chanho-space-300);
 }
-.home-resume-empty-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border-radius: var(--chanho-radius-medium);
-  background: var(--chanho-color-background-neutral);
-  color: var(--chanho-color-text-subtle);
-}
-.home-resume-empty h3,
-.home-resume-empty p {
+.home-eyebrow {
   margin: 0;
-}
-.home-resume-empty h3 {
-  font-size: var(--chanho-font-size-100);
-  font-weight: var(--chanho-font-weight-semibold);
-}
-.home-resume-empty p {
-  margin-top: var(--chanho-space-50);
-  color: var(--chanho-color-text-subtle);
+  min-height: 16px;
   font-size: var(--chanho-font-size-75);
+  line-height: var(--chanho-font-lineHeight-75);
+  color: var(--chanho-color-text-subtlest);
+}
+.home-title {
+  margin: var(--chanho-space-50) 0 0;
+  font-size: var(--chanho-font-size-400);
+  line-height: var(--chanho-font-lineHeight-400);
+  font-weight: var(--chanho-font-weight-bold);
+  letter-spacing: -0.01em;
+}
+
+/* 2단 — 본문(가변) + 레일 320px(D9). 좁으면 한 단으로 쌓고 레일이 아래로 간다 */
+.home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--chanho-space-400);
+  align-items: start;
+}
+.home-main {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+@container (max-width: 860px) {
+  .home-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.home-resume-empty {
+  padding: var(--chanho-space-400) var(--chanho-space-200);
+  border: 1px solid var(--chanho-color-border-default);
+  border-radius: var(--chanho-radius-large);
+  background: var(--chanho-color-background-surface-raised);
 }
 
 @container (max-width: 520px) {
-  .home-resume-empty {
-    align-items: flex-start;
-    padding: var(--chanho-space-150);
-  }
-
   .home-recent-item {
     align-items: flex-start;
     flex-wrap: wrap;
@@ -4630,35 +4869,48 @@ body.is-column-reordering {
 .home-section {
   display: flex;
   flex-direction: column;
-  gap: var(--chanho-space-200);
+  gap: var(--chanho-space-150);
 }
+/* 섹션 제목 16/24 bold(명세 §4) */
 .home-section-title {
   margin: 0;
   font-size: var(--chanho-font-size-200);
-  font-weight: var(--chanho-font-weight-semibold);
+  line-height: var(--chanho-font-lineHeight-200);
+  font-weight: var(--chanho-font-weight-bold);
+  letter-spacing: -0.005em;
   color: var(--chanho-color-text-default);
 }
+
+/* 이어서 작업 — 3×2 카드(카드 간격 12, 패딩 14, 명세 §4·§6.1) */
 .home-resume-grid {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: var(--chanho-space-200);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: var(--chanho-space-150);
+}
+@container (min-width: 861px) {
+  .home-resume-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .home-resume-card {
   width: 100%;
+  height: 100%;
+  min-height: 112px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--chanho-space-100);
+  gap: 10px;
   text-align: left;
-  padding: var(--chanho-space-200);
+  padding: 14px;
   border: 1px solid var(--chanho-color-border-default);
-  border-radius: var(--chanho-radius-medium);
-  background: var(--chanho-color-background-surface);
+  border-radius: var(--chanho-radius-large);
+  background: var(--chanho-color-background-surface-raised);
   color: var(--chanho-color-text-default);
+  font: inherit;
   cursor: pointer;
   transition: border-color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard), box-shadow var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
 }
@@ -4670,34 +4922,56 @@ body.is-column-reordering {
   outline: none;
   box-shadow: var(--chanho-focus-ring);
 }
-.home-resume-icon {
-  color: var(--chanho-color-text-subtle);
+.home-resume-space {
+  display: flex;
+  align-items: center;
+  gap: var(--chanho-space-100);
+  min-width: 0;
+  max-width: 100%;
 }
-.home-resume-title {
-  font-weight: var(--chanho-font-weight-semibold);
+.home-resume-space-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--chanho-font-size-75);
+  line-height: var(--chanho-font-lineHeight-75);
+  color: var(--chanho-color-text-subtlest);
+}
+/* 제목은 두 줄까지 — 한 줄 말줄임은 비슷한 제목(작업 보고서 — …)을 구별하지 못했다 */
+.home-resume-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   max-width: 100%;
+  overflow: hidden;
+  font-size: var(--chanho-font-size-100);
+  line-height: var(--chanho-font-lineHeight-100);
+  font-weight: var(--chanho-font-weight-semibold);
+  overflow-wrap: anywhere;
 }
 .home-resume-meta {
+  margin-top: auto;
   font-size: var(--chanho-font-size-75);
-  color: var(--chanho-color-text-subtle);
+  line-height: var(--chanho-font-lineHeight-75);
+  color: var(--chanho-color-text-subtlest);
 }
 
-/* 홈 섹션 제목 줄 — 제목 왼쪽, 보조 링크("모든 스페이스 보기") 오른쪽 */
+/* 홈 섹션 제목 줄 — 제목 왼쪽, 보조 링크·세그먼트 오른쪽 */
 .home-section-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--chanho-space-200);
+  gap: var(--chanho-space-150);
+  min-height: 32px;
 }
 .home-section-link {
   display: inline-flex;
   align-items: center;
+  gap: var(--chanho-space-50);
   min-height: 24px;
-  font-size: var(--chanho-font-size-100);
-  color: var(--chanho-color-text-brand);
+  font-size: var(--chanho-font-size-90);
+  color: var(--chanho-color-text-link);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -4710,34 +4984,37 @@ body.is-column-reordering {
   border-radius: var(--chanho-radius-small);
 }
 
-/* 스페이스 카드 — 이어서 작업 카드와 같은 틀(테두리·radius·hover)로 통일하되 가로 배치 */
+/* 레일 스페이스 목록 — 카드 하나 안의 40px 행(타일 · 이름 · 키 · 별표, D9) */
 .home-space-grid {
   margin: 0;
-  padding: 0;
+  padding: 6px;
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  gap: var(--chanho-space-200);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--chanho-color-border-default);
+  border-radius: var(--chanho-radius-large);
+  background: var(--chanho-color-background-surface-raised);
 }
 .home-space-card {
   width: 100%;
+  min-height: 40px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--chanho-space-150);
+  gap: 10px;
   text-align: left;
-  padding: var(--chanho-space-150) var(--chanho-space-200);
-  border: 1px solid var(--chanho-color-border-default);
+  padding: 0 10px;
+  border: 0;
   border-radius: var(--chanho-radius-medium);
-  background: var(--chanho-color-background-surface);
+  background: transparent;
   color: var(--chanho-color-text-default);
   font: inherit;
+  font-size: var(--chanho-font-size-100);
   cursor: pointer;
-  transition: border-color var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard), box-shadow var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+  transition: background var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
 }
 .home-space-card:hover {
-  border-color: var(--chanho-color-border-input);
-  box-shadow: var(--chanho-shadow-100);
+  background: var(--chanho-color-background-neutral-hovered);
 }
 .home-space-card:focus-visible {
   outline: none;
@@ -4746,57 +5023,64 @@ body.is-column-reordering {
 .home-space-card-text {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
-  gap: 2px;
 }
 .home-space-card-name {
-  font-weight: var(--chanho-font-weight-semibold);
+  font-weight: var(--chanho-font-weight-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .home-space-card-key {
-  font-size: var(--chanho-font-size-75);
-  color: var(--chanho-color-text-subtle);
-}
-.home-space-card-star {
-  margin-left: auto;
-  color: var(--chanho-color-text-subtle);
   flex: none;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--chanho-font-family-mono);
+  font-size: var(--chanho-font-size-75);
+  color: var(--chanho-color-text-subtlest);
+}
+/* 채운 별 = 노랑 포인트 면 + 경고 글자색 테두리(종이 위 3:1, 명세 §1 사용 규칙) */
+.home-space-card-star {
+  flex: none;
+  fill: var(--chanho-color-background-point);
+  color: var(--chanho-color-text-warning);
 }
 
-/* 피드 전환 필 — 컨플 홈 "Discover what's happening" 실측(높이 32px·완전 둥근 모서리, 선택 = selected 배경·글자).
- * 고르지 않은 필은 알파 테두리 + 보조 글자(DS default 버튼과 같은 결), hover는 neutral 틴트. */
+/* 피드 전환 — 섹션 머리 오른쪽 세그먼트(명세 §6.1). 선택 칸은 떠 있는 면 + 그림자 */
 .home-feed-toggle {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--chanho-space-100);
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--chanho-radius-medium);
+  background: var(--chanho-color-background-neutral);
 }
 .home-feed-pill {
   display: inline-flex;
   align-items: center;
-  height: 32px;
+  height: 28px;
   padding: 0 var(--chanho-space-150);
-  border: 1px solid var(--chanho-color-border-default);
-  border-radius: var(--chanho-radius-full);
+  border: 0;
+  border-radius: var(--chanho-radius-medium);
   background: transparent;
   color: var(--chanho-color-text-subtle);
   font: inherit;
-  font-size: var(--chanho-font-size-100);
+  font-size: var(--chanho-font-size-90);
   font-weight: var(--chanho-font-weight-medium);
   cursor: pointer;
   transition: background var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
 }
 .home-feed-pill:hover {
-  background: var(--chanho-color-background-neutral);
+  color: var(--chanho-color-text-default);
 }
 .home-feed-pill[aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--chanho-color-background-selected);
-  color: var(--chanho-color-text-selected);
-}
-.home-feed-pill[aria-pressed="true"]:hover {
-  background: var(--chanho-color-background-selected-hovered);
+  background: var(--chanho-color-background-surface-raised);
+  color: var(--chanho-color-text-default);
+  font-weight: var(--chanho-font-weight-semibold);
+  box-shadow: var(--chanho-shadow-100);
 }
 .home-feed-pill:focus-visible {
   outline: none;
@@ -4812,31 +5096,38 @@ body.is-column-reordering {
   margin: 0;
 }
 
-/* 최근 업데이트 피드 — 스페이스 개요의 .space-overview-recent와 같은 결, 스페이스 이름이 앞에 붙는다 */
+/* 새 소식 피드 — 카드 하나 안의 52px 두 줄 행(아이콘 · 제목/스페이스·사람 · 날짜, 명세 §6.1) */
 .home-recent {
   margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--chanho-color-border-default);
+  overflow: hidden;
+  border: 1px solid var(--chanho-color-border-default);
+  border-radius: var(--chanho-radius-large);
+  background: var(--chanho-color-background-surface-raised);
 }
 .home-recent-item {
   display: flex;
   align-items: center;
   gap: var(--chanho-space-150);
-  padding: var(--chanho-space-150) var(--chanho-space-100);
-  border-bottom: 1px solid var(--chanho-color-border-default);
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: var(--chanho-space-75) var(--chanho-space-200);
+}
+.home-recent-item + .home-recent-item {
+  border-top: 1px solid var(--chanho-color-border-default);
 }
 .home-recent-icon {
-  color: var(--chanho-color-text-subtle);
+  color: var(--chanho-color-text-subtlest);
   flex: none;
 }
 .home-recent-text {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
-  gap: 2px;
 }
 .home-recent-link {
   color: var(--chanho-color-text-default);
@@ -4847,7 +5138,7 @@ body.is-column-reordering {
   white-space: nowrap;
 }
 .home-recent-link:hover {
-  color: var(--chanho-color-text-brand);
+  color: var(--chanho-color-text-link);
   text-decoration: underline;
 }
 .home-recent-link:focus-visible {
@@ -4858,13 +5149,14 @@ body.is-column-reordering {
 .home-recent-meta {
   margin: 0;
   font-size: var(--chanho-font-size-75);
-  color: var(--chanho-color-text-subtle);
+  line-height: var(--chanho-font-lineHeight-75);
+  color: var(--chanho-color-text-subtlest);
 }
 .home-recent-time {
   margin-left: auto;
   flex: none;
   font-size: var(--chanho-font-size-75);
-  color: var(--chanho-color-text-subtle);
+  color: var(--chanho-color-text-subtlest);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4886,7 +5178,7 @@ body.is-column-reordering {
     flex-basis: calc(100% - 40px - var(--chanho-space-200));
   }
 
-  .space-overview-header > [role="img"] {
+  .space-overview-header > .space-tile {
     flex: none;
   }
 
@@ -4998,11 +5290,12 @@ body.is-column-reordering {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--chanho-space-100);
-  padding: var(--chanho-space-200);
+  gap: 10px;
+  min-height: 112px;
+  padding: 14px;
   border: 1px solid var(--chanho-color-border-default);
-  border-radius: var(--chanho-radius-medium);
-  background: var(--chanho-color-background-surface);
+  border-radius: var(--chanho-radius-large);
+  background: var(--chanho-color-background-surface-raised);
 }
 
 /* 페이지 보기 자리표시 — (브레드크럼) + 제목 1줄 + (메타 1줄) + 본문 문단. */
@@ -5186,16 +5479,9 @@ body.is-column-reordering {
     --wiki-document-title-size: var(--chanho-font-size-400);
   }
 
-  .page-view-header {
-    margin-bottom: var(--chanho-space-150);
-  }
-
-  .page-view-header > div:has(> h1) {
-    gap: var(--chanho-space-100);
-  }
-
-  .page-view-header > div:has(> h1) > div {
-    width: 100%;
+  .page-view-bar {
+    flex-wrap: wrap;
+    padding-inline: var(--chanho-space-200);
   }
 
   .page-view-meta {
@@ -5241,20 +5527,12 @@ body.is-column-reordering {
   position: relative;
   display: inline-flex;
 }
+/* 미읽음 배지 — DS Badge point(노랑 면 + 남색 글자 + 크롬색 고리). 자리만 벨 오른쪽 위로 옮긴다 */
 .notification-badge {
   position: absolute;
   top: -2px;
-  right: -2px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 999px;
-  background: var(--chanho-color-background-danger);
-  color: var(--chanho-color-text-inverse);
-  font-size: 9px;
-  font-weight: var(--chanho-font-weight-bold);
-  line-height: 14px;
-  text-align: center;
+  right: -4px;
+  pointer-events: none;
 }
 .notification-popover {
   position: absolute;
@@ -5264,9 +5542,12 @@ body.is-column-reordering {
   max-height: 420px;
   overflow-y: auto;
   padding: var(--chanho-space-150);
-  border-radius: var(--chanho-radius-medium);
+  border-radius: var(--chanho-radius-large);
   background: var(--chanho-color-background-surface-overlay);
   box-shadow: var(--chanho-shadow-overlay);
+  color: var(--chanho-color-text-default);
+  text-align: left;
+  font-weight: var(--chanho-font-weight-regular);
   z-index: 40;
 }
 /* 좁은 화면: 벨 오른쪽 끝에 맞춘 320px 팝오버가 왼쪽으로 42px 화면 밖으로 나갔다. 벨의 위치 기준을
@@ -5299,10 +5580,7 @@ body.is-column-reordering {
   cursor: pointer;
 }
 .notification-empty {
-  margin: var(--chanho-space-200) 0;
-  color: var(--chanho-color-text-subtlest);
-  font-size: var(--chanho-font-size-100);
-  text-align: center;
+  padding: var(--chanho-space-300) var(--chanho-space-100);
 }
 .notification-list {
   display: flex;
@@ -6083,7 +6361,7 @@ body.is-column-reordering {
 .inline-comment-highlight {
   background: var(--chanho-color-background-warning-subtle);
   color: inherit;
-  border-radius: 2px;
+  border-radius: var(--chanho-radius-xsmall);
   cursor: pointer;
   text-decoration: underline;
   text-decoration-style: solid;
@@ -6815,7 +7093,7 @@ body.is-column-reordering {
   height: 24px;
   padding: 0 8px;
   border: 1px solid var(--chanho-color-border-default);
-  border-radius: 12px;
+  border-radius: var(--chanho-radius-large);
   background: transparent;
   color: var(--chanho-color-text-default);
   font: inherit;
@@ -7531,11 +7809,6 @@ body.is-column-reordering {
   white-space: nowrap;
 }
 
-/* 스페이스 카드의 아바타 — 이름이 길면 아바타가 먼저 눌려 글자가 두 줄로 접혔다 */
-.home-space-card-avatar {
-  flex: none;
-}
-
 /* 스페이스 디렉토리 표의 이름 셀 — 열이 좁아지면 이름이 아니라 아바타가 눌리지 않게 */
 /* 표가 자동 열 너비라 칸 안의 max-width: 100%는 아무것도 막지 못한다 — 긴 이름이 한 줄로 늘어나
  * 표를 밀어 "작업" 열이 잘렸다(1024px 이하). 뷰포트에 비례한 상한을 주고 나머지는 말줄임. */
@@ -7552,27 +7825,12 @@ body.is-column-reordering {
   flex: none;
 }
 
-/* 페이지 보기 브레드크럼 — DS PageHeader가 그린다. 긴 제목이 들어오면 크럼 목록이 두 줄로
- * 감겨 그 아래 제목 줄이 밀리고, 넓은 화면에서는 헤더 액션이 목차 레일과 겹쳤다.
- * 한 줄로 고정하고 크럼마다 상한 폭을 준다(전체 이름은 hover 툴팁). */
-.page-view .page-view-header nav > ol {
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-.page-view .page-view-header nav > ol > li {
-  min-width: 0;
-}
-.page-view .page-view-header nav > ol > li > a,
-.page-view .page-view-header nav > ol > li > [aria-current="page"] {
+/* 페이지 보기 브레드크럼 — 문서 상단 바가 그린다(.page-view-crumbs). 한 줄로 고정하고 크럼마다 상한 폭을
+ * 준다(전체 이름은 hover 툴팁) — 긴 경로가 감기면 48px 막대가 두 줄이 된다. */
+.page-view-crumbs li > a,
+.page-view-crumbs li > [aria-current="page"] {
   display: block;
   max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 구분자 "/"는 줄지 않는다 — 줄면 경로가 "…/…/…"처럼 읽힌다 */
-.page-view .page-view-header nav > ol > li > [aria-hidden="true"] {
-  flex: none;
 }
 
 /* ── 마이그레이션 관리(M1 → WIKI-2) ─────────────────────────────
@@ -9122,5 +9380,69 @@ a.page-view-owner:hover {
   }
   .status-swatch:hover {
     transform: none;
+  }
+}
+
+/* ── Work 리디자인 편집기 상단(명세 §6.3) ──────────────────────
+ * 이모지가 없을 때는 "아이콘 추가" 글자 버튼을 제목 위 한 줄에 둔다(노션식 발견성). 고른 뒤에는
+ * 예전처럼 제목 왼쪽 큰 이모지 — 같은 트리거라 접근 이름("페이지 이모지")은 그대로다. */
+.page-edit .page-edit-title-row:has(.emoji-picker-trigger--text) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  margin-inline-start: 0;
+}
+.page-edit-title-row .emoji-picker-trigger.emoji-picker-trigger--text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--chanho-space-75);
+  width: auto;
+  height: 28px;
+  padding: 0 var(--chanho-space-100);
+  margin-inline-start: calc(-1 * var(--chanho-space-100));
+  font-size: var(--chanho-font-size-90);
+  color: var(--chanho-color-text-subtlest);
+  opacity: 0;
+  transition: opacity var(--chanho-motion-duration-fast) var(--chanho-motion-easing-standard);
+}
+.page-edit-title-row:hover .emoji-picker-trigger--text,
+.page-edit-title-row:focus-within .emoji-picker-trigger--text,
+.page-edit-title-row .emoji-picker-trigger--text[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .page-edit-title-row .emoji-picker-trigger.emoji-picker-trigger--text {
+    opacity: 1;
+  }
+}
+
+/* 저장 상태 — 저장됨은 체크 + subtlest 12px, 미저장은 주황 점(문구는 그대로) */
+.edit-chrome-status-check {
+  flex: none;
+  color: var(--chanho-color-text-success);
+}
+
+/* 툴바의 "삽입 /" — 글자와 / 힌트를 아이콘 옆에 붙인다 */
+.top-toolbar > .insert-menu > .insert-menu-trigger {
+  gap: var(--chanho-space-50);
+}
+.insert-menu-trigger-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--chanho-space-50);
+  font-size: var(--chanho-font-size-90);
+}
+.insert-menu-trigger-text > kbd {
+  padding: 0 var(--chanho-space-50);
+  border: 1px solid var(--chanho-color-border-default);
+  border-radius: var(--chanho-radius-small);
+  font-family: var(--chanho-font-family-mono);
+  font-size: var(--chanho-font-size-50);
+  line-height: 16px;
+  color: var(--chanho-color-text-subtlest);
+}
+@media (max-width: 900px) {
+  .insert-menu-trigger-text {
+    display: none;
   }
 }

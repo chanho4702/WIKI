@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
-import { Avatar, Button, EmptyState } from "@chanho/react";
+import { Button, EmptyState } from "@chanho/react";
 import { ChevronRight, FileText, Folder, FolderOpen, Plus } from "lucide-react";
 import type { PageNode, User } from "../store/types";
 import { listChildren, listRecentlyUpdated, listUsers } from "../store/wikiStore";
@@ -13,6 +13,7 @@ import { SpaceWatchButton } from "../components/WatchButton";
 import { TruncatedText } from "../components/TruncatedText";
 import { useReadOnly } from "../lib/readOnly";
 import { PageSkeleton } from "../components/WikiSkeleton";
+import { SpaceTile } from "../components/SpaceTile";
 
 /** 최근 업데이트 목록에 보여줄 최대 개수 — 캡처(특정 스페이스 페이지.png)의 5건 + "더 보기" 없이 고정. */
 const RECENT_LIMIT = 8;
@@ -133,7 +134,7 @@ export function SpaceIndexPage() {
    */
   const header = (
     <header className="space-overview-header">
-      <Avatar name={space.name} color="auto" size="large" aria-hidden="true" />
+      <SpaceTile className="space-overview-tile" id={space.id} name={space.name} size="medium" />
       <div className="space-overview-heading">
         <h1>{space.name}</h1>
         <p className="space-overview-key">{space.key}</p>

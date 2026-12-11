@@ -230,17 +230,24 @@ export function ShellSkeleton({ label }: { label: string }) {
   const compact = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 700px)").matches;
   return (
     <div className="wiki-layout">
-      {/* 상단바 슬롯 자리 — 사이드바 토글(32px)·전역 검색 칸이 들어올 자리를 비워 두면 로고가 옆으로 튄다 */}
+      {/* 상단바 슬롯 자리 — 사이드바 토글(32px)·제품 워드마크·전역 검색 칸·만들기가 들어올 자리를 실제 크기로
+        * 잡아 두면 셸이 그려지는 순간 로고·검색이 옆으로 튀지 않는다. 상단바는 남색 크롬이라 워드마크는
+        * 어두운 바탕용 판이다(셸과 같다). */}
       <TopBar
         brand={
           <>
-            <Skeleton width={32} height={32} radius="medium" aria-hidden="true" />
+            <Skeleton width={32} height={32} radius="medium" className="wiki-shell-skeleton-chrome" aria-hidden="true" />
             <span className="wiki-brand">
               <WikiBrandLogo />
             </span>
           </>
         }
-        searchTrailing={<Skeleton width={190} height={32} radius="full" aria-hidden="true" />}
+        searchTrailing={
+          <>
+            <Skeleton height={36} radius="medium" className="wiki-shell-skeleton-chrome wiki-shell-skeleton-search" aria-hidden="true" />
+            <Skeleton width={92} height={36} radius="medium" className="wiki-shell-skeleton-chrome" aria-hidden="true" />
+          </>
+        }
       />
       <div className="wiki-body">
         {collapsed || compact ? null : (

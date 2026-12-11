@@ -144,6 +144,10 @@ export function InsertMenu({ editor, onOpenEmoji, onUploadImage, onUploadFile }:
           onClick={() => (open ? close() : setOpen(true))}
         >
           <Plus size={16} aria-hidden />
+          {/* 글자 + "/" 힌트 — 본문에서 /로도 같은 메뉴가 열린다는 것을 툴바가 알려 준다(명세 §6.3) */}
+          <span className="insert-menu-trigger-text" aria-hidden="true">
+            삽입<kbd>/</kbd>
+          </span>
         </button>
       </Tooltip>
       {open && (

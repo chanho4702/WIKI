@@ -116,19 +116,34 @@ describe("좁은 화면의 글로벌 탐색", () => {
   });
 });
 
-describe("상단바 제품 로고", () => {
-  it("좌상단 WorkPage 워드마크가 홈 링크이고, 다크 테마에서는 다크 판으로 바뀐다", async () => {
+describe("상단바 제품 전환", () => {
+  it("좌상단은 WorkPage 제품 전환이고, 설치된 제품만 메뉴에 나온다", async () => {
+    const user = userEvent.setup();
     renderApp("/home");
-    // jsdom은 display:none을 모르므로 링크 이름에 두 판의 alt가 이어 붙는다(브라우저에서는 "WorkPage" 하나).
-    // 첫 프레임은 셸 스켈레톤(링크 없는 로고)이라 링크가 나타날 때까지 기다린다.
-    const home = await screen.findByRole("link", { name: /^WorkPage/ });
+    // 첫 프레임은 셸 스켈레톤(전환 없는 워드마크)이라 버튼이 나타날 때까지 기다린다
+    const switcher = await screen.findByRole("button", { name: "제품 전환 — 현재 WorkPage" });
     const banner = screen.getByRole("banner");
-    expect(banner).toContainElement(home);
-    expect(home).toHaveAttribute("href", "/home");
-    expect(within(home).getAllByRole("img", { name: "WorkPage" })).toHaveLength(2);
+    expect(banner).toContainElement(switcher);
     expect(banner).not.toHaveTextContent("WIKI");
-    // jsdom은 스타일시트를 적용하지 않으므로 테마 전환 규칙은 CSS 원문으로 고정한다
-    expect(appCss).toMatch(/\.wiki-brand-logo-dark\s*\{\s*display:\s*none;/);
-    expect(appCss).toMatch(/\[data-theme="dark"\] \.wiki-brand-logo-light\s*\{\s*display:\s*none;/);
+
+    await user.click(switcher);
+    // 목업 기능 플래그는 전 제품 설치 — WorkTrack·WorkMate가 ALM 쪽 주소로 붙는다(게시판은 전환 대상 아님)
+    const work = await screen.findByRole("menuitem", { name: /WorkPage/ });
+    expect(work).toHaveAttribute("href", "/home");
+    expect(screen.getByRole("menuitem", { name: /WorkTrack/ })).toHaveAttribute("href", "/alm/home");
+    expect(screen.getByRole("menuitem", { name: /WorkMate/ })).toHaveAttribute("href", "/alm/projects");
+
+    // 현재 제품을 다시 고르면 페이지를 새로 읽지 않고 라우터로 홈에 간다
+    await user.click(work);
+    expect(await screen.findByRole("heading", { name: "홈", level: 1 })).toBeInTheDocument();
+  });
+
+  it("공개 문서 인스턴스는 전환 없이 워드마크 홈 링크만 둔다", async () => {
+    renderApp("/home", { readOnly: true });
+    const home = await screen.findByRole("link", { name: "WorkPage 홈" });
+    expect(screen.getByRole("banner")).toContainElement(home);
+    expect(home).toHaveAttribute("href", "/home");
+    expect(within(home).getByRole("img", { name: "WorkPage" })).toHaveClass("wiki-brand-logo");
+    expect(screen.queryByRole("button", { name: /제품 전환/ })).not.toBeInTheDocument();
   });
 });

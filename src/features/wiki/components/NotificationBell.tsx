@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Button } from "@chanho/react";
-import { Bell } from "lucide-react";
+import { Badge, Button, EmptyState } from "@chanho/react";
+import { Bell, BellRing } from "lucide-react";
 import type { User } from "../store/types";
 import { NOTIFICATION_TYPE_META as TYPE_META } from "./notificationMeta";
 import { listUsers, markNotificationsRead } from "../store/wikiStore";
@@ -54,15 +54,17 @@ export function NotificationBell() {
         aria-haspopup="dialog"
         onClick={() => setOpen((v) => !v)}
       >
-        <Bell size={16} aria-hidden="true" />
+        <Bell size={18} aria-hidden="true" />
+        {/* 미읽음 수는 노랑 포인트(D8) — 수는 버튼 접근 이름이 이미 말하므로 배지는 장식이다 */}
         {unread > 0 ? (
-          <span className="notification-badge" aria-hidden="true">
+          <Badge appearance="point" className="notification-badge" aria-hidden="true">
             {unread > 9 ? "9+" : unread}
-          </span>
+          </Badge>
         ) : null}
       </Button>
       {open ? (
-        <div className="notification-popover" role="dialog" aria-label="알림함">
+        /* 포털이 아니라 남색 상단바 안에 그려진다 — 상단바가 다시 선언한 크롬 색을 종이 표면 색으로 되돌린다 */
+        <div className="notification-popover chanho-surface-reset" role="dialog" aria-label="알림함">
           <div className="notification-popover-head">
             <h3>알림</h3>
             {unread > 0 ? (
@@ -76,9 +78,12 @@ export function NotificationBell() {
             ) : null}
           </div>
           {!list || list.items.length === 0 ? (
-            <p className="notification-empty">
-              멘션되거나 내 페이지가 업데이트되면 여기에 모입니다
-            </p>
+            <EmptyState
+              className="notification-empty"
+              icon={<BellRing size={28} aria-hidden="true" />}
+              title="새 알림이 없습니다"
+              description="멘션되거나 내 페이지가 업데이트되면 여기에 모입니다"
+            />
           ) : (
             <ul className="notification-list">
               {list.items.map((n) => {

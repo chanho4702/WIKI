@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { Avatar, Badge, Button, Dropdown, Modal, TopBar } from "@chanho/react";
+import { Avatar, Badge, Button, Dropdown, Modal, ProductSwitcher, TopBar } from "@chanho/react";
 import { Bell, Database, DatabaseBackup, Keyboard, KeyRound, LogOut, Moon, PanelLeft, ScrollText, Settings, SlidersHorizontal, Sun, UserRound, Users } from "lucide-react";
 import { personPath } from "../lib/people";
 import type { User } from "../store/types";
@@ -14,6 +14,7 @@ import { useReadOnly } from "../lib/readOnly";
 import { usePlatformFeatures } from "../lib/usePlatformFeatures";
 import { SkeletonLines } from "./WikiSkeleton";
 import { WikiBrandLogo } from "./WikiBrandLogo";
+import { CURRENT_PRODUCT, switcherProducts } from "../lib/products";
 
 // 도움말은 편집기 명령 목록을 참조한다. 닫힌 모달까지 미리 불러오면 읽기 화면에도
 // TipTap이 포함되므로, 실제로 도움말을 열 때만 같은 단일 원천을 가져온다.
@@ -105,12 +106,28 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create }: WikiTop
               aria-expanded={!!sidebarExpanded}
               onClick={onSidebarToggle}
             >
-              <PanelLeft size={16} aria-hidden="true" />
+              <PanelLeft size={18} aria-hidden="true" />
             </Button>
           ) : null}
-          <Link to="/home" className="wiki-brand">
-            <WikiBrandLogo />
-          </Link>
+          {/* 워드마크가 곧 제품 전환 메뉴다(§5.1). 공개 문서 인스턴스는 사용자·설치 옵션 개념이 없어
+            * 다른 제품으로 보낼 곳이 없다 — 같은 워드마크를 홈 링크로만 둔다. */}
+          {readOnly ? (
+            <Link to="/home" className="wiki-brand" aria-label="WorkPage 홈">
+              <WikiBrandLogo />
+            </Link>
+          ) : (
+            <ProductSwitcher
+              current={CURRENT_PRODUCT}
+              products={switcherProducts(features?.products)}
+              onNavigate={(product, event) => {
+                // 이 앱 안의 이동은 라우터로 — 전체 새로 고침을 피한다
+                if (product.id === CURRENT_PRODUCT) {
+                  event.preventDefault();
+                  navigate("/home");
+                }
+              }}
+            />
+          )}
         </>
       }
       actions={
@@ -127,7 +144,7 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create }: WikiTop
           <Dropdown
             trigger={
               <Button variant="ghost" iconOnly aria-label="설정" title="설정">
-                <Settings size={16} aria-hidden="true" />
+                <Settings size={18} aria-hidden="true" />
               </Button>
             }
             items={[
@@ -212,7 +229,7 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create }: WikiTop
             <Dropdown
               trigger={
                 <button type="button" className="wiki-user-menu-trigger" aria-label="사용자 메뉴">
-                  <Avatar name={me.name} size="small" />
+                  <Avatar className="wiki-user-avatar" name={me.name} size="medium" />
                 </button>
               }
               items={[

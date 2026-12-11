@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { Avatar, Button, Skeleton, SkeletonAvatar } from "@chanho/react";
-import { FileText, Folder, History, Star } from "lucide-react";
+import { Button, EmptyState, Skeleton } from "@chanho/react";
+import { ArrowRight, FileText, Folder, History, Star } from "lucide-react";
 import type { FeedPageRow, PageNode, Space, User } from "../store/types";
 import {
+  getCurrentUser,
   getPage,
   listFollowingFeed,
   listPopularFeed,
@@ -22,6 +23,7 @@ import { usePersonName } from "../lib/userName";
 import { useReadOnly } from "../lib/readOnly";
 import { TruncatedText, overflowTitleProps } from "../components/TruncatedText";
 import { SkeletonLine, SkeletonRegion } from "../components/WikiSkeleton";
+import { SpaceTile } from "../components/SpaceTile";
 
 /** 홈 "최근 업데이트" 피드 길이 — 스페이스 개요(8)와 같은 기준, 전체 스페이스를 합친 뒤 자른다. */
 const RECENT_LIMIT = 8;
@@ -82,8 +84,11 @@ function ResumeSkeleton() {
     <SkeletonRegion label="불러오는 중" as="ul" className="home-resume-grid">
       {[0, 1, 2].map((i) => (
         <li key={i} className="home-resume-card-skeleton">
-          {/* 카드 안 순서 그대로 — 아이콘(18px) · 제목 줄 · 메타 줄 */}
-          <Skeleton width={18} height={18} />
+          {/* 카드 안 순서 그대로 — 스페이스 타일(24px)+이름 · 제목 줄 · 메타 줄 */}
+          <span className="home-resume-space">
+            <Skeleton width={24} height={24} radius="small" />
+            <SkeletonLine className="home-resume-space-name" width="40%" />
+          </span>
           <SkeletonLine className="home-resume-title" width="70%" />
           <SkeletonLine className="home-resume-meta" width="45%" />
         </li>
@@ -92,17 +97,17 @@ function ResumeSkeleton() {
   );
 }
 
-/** 스페이스 카드 자리 — .home-space-card(아바타 32px + 이름·키 두 줄)와 같은 칸. */
+/** 스페이스 목록 자리 — 레일의 .home-space-card(타일 24px + 이름 · 키 한 줄)와 같은 행. */
 function SpaceCardsSkeleton() {
   return (
     <SkeletonRegion label="스페이스 불러오는 중" as="ul" className="home-space-grid">
       {[0, 1, 2, 3].map((i) => (
         <li key={i} className="home-space-card">
-          <SkeletonAvatar />
+          <Skeleton width={24} height={24} radius="small" />
           <span className="home-space-card-text wiki-skeleton-grow">
-            <SkeletonLine className="home-space-card-name" width="70%" />
-            <SkeletonLine className="home-space-card-key" width="30%" />
+            <SkeletonLine className="home-space-card-name" width="60%" />
           </span>
+          <SkeletonLine className="home-space-card-key" width={32} />
         </li>
       ))}
     </SkeletonRegion>
@@ -183,6 +188,21 @@ export function HomePage() {
   const feedOptions = readOnly ? FEED_OPTIONS.filter((o) => o.kind !== "following") : FEED_OPTIONS;
   const [feedState, setFeedState] = useState<FeedState>({ kind: "loading" });
   const [feedAttempt, setFeedAttempt] = useState(0);
+  // 머리 눈썹("이름 · 날짜") — 이름을 못 읽으면 날짜만. 공개 문서에는 사람 개념이 없다.
+  const [meName, setMeName] = useState<string | null>(null);
+  useEffect(() => {
+    if (readOnly) return;
+    let active = true;
+    void getCurrentUser()
+      .then((me) => {
+        if (active) setMeName(me.name);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [readOnly]);
+  const today = new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
 
   useEffect(() => {
     let active = true;
@@ -347,20 +367,26 @@ export function HomePage() {
     /* AppShell의 .wiki-content가 이미 <main> 랜드마크다 — 여기서 또 <main>을 쓰면 랜드마크가
      * 중첩돼 스크린리더의 "본문" 지목이 모호해지고 HTML 규격도 위반한다(div로 유지). */
     <div className="home-content">
+      {/* 머리 — 눈썹(이름 · 오늘) + 제목(명세 §5.3, WorkTrack 홈과 같은 패턴) */}
+      <div className="home-head">
+        <p className="home-eyebrow">{[meName, today].filter(Boolean).join(" · ")}</p>
+        <h1 className="home-title">홈</h1>
+      </div>
+      {/* 2단 — 본문(이어서 작업·새 소식) + 레일(스페이스 목록, D9) */}
+      <div className="home-columns">
+      <div className="home-main">
       <section className="home-section" aria-label="이어서 작업">
         <h2 className="home-section-title">마지막 작업하던 곳에서 다시 시작</h2>
         {resume === null ? (
           <ResumeSkeleton />
         ) : resume.length === 0 ? (
-          <div className="home-resume-empty">
-            <span className="home-resume-empty-icon" aria-hidden="true">
-              <History size={20} />
-            </span>
-            <span>
-              <h3>최근 방문한 페이지가 없습니다</h3>
-              <p>아래 스페이스에서 문서를 열면 다음부터 바로 이어서 작업할 수 있습니다.</p>
-            </span>
-          </div>
+          <EmptyState
+            className="home-resume-empty"
+            icon={<History size={28} aria-hidden="true" />}
+            title="최근 방문한 페이지가 없습니다"
+            description="스페이스에서 문서를 열면 다음부터 바로 이어서 작업할 수 있습니다."
+            secondaryAction={{ label: "스페이스 둘러보기", onClick: () => navigate("/spaces") }}
+          />
         ) : (
           <ul className="home-resume-grid">
             {resume.map(({ id, spaceId, title, visitedAt, space }) => (
@@ -370,13 +396,14 @@ export function HomePage() {
                   className="home-resume-card"
                   onClick={() => navigate(`/spaces/${spaceId}/pages/${id}`)}
                 >
-                  <FileText className="home-resume-icon" size={18} aria-hidden="true" />
-                  <TruncatedText className="home-resume-title" text={title} />
-                  <span className="home-resume-meta">
-                    {[space?.name, visitedAt ? `방문 ${relativeTime(visitedAt)}` : null]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  {/* 카드 안 순서 — 스페이스 타일+이름 → 제목 두 줄 → 시각(명세 §6.1) */}
+                  <span className="home-resume-space">
+                    <SpaceTile id={spaceId} name={space?.name ?? ""} icon={<FileText size={14} aria-hidden="true" />} />
+                    {space ? <span className="home-resume-space-name">{space.name}</span> : null}
                   </span>
+                  <TruncatedText className="home-resume-title" text={title} />
+                  {/* 서버 방문 원장에는 시각이 없다 — 이 브라우저에 남은 방문 시각이 있을 때만 줄을 둔다 */}
+                  {visitedAt ? <span className="home-resume-meta">방문 {relativeTime(visitedAt)}</span> : null}
                 </button>
               </li>
             ))}
@@ -384,68 +411,25 @@ export function HomePage() {
         )}
       </section>
 
-      {/* 스페이스 진입점 — 홈이 방문 기록만 보여주면 처음 온 사용자는 빈 화면에서 시작할 곳이 없다.
-        * 디렉토리(/spaces)의 요약판으로, 별표한 것이 앞에 온다. */}
-      {!spacesLoaded || spaces.length > 0 ? (
-        <section className="home-section" aria-label="스페이스">
-          <div className="home-section-head">
-            <h2 className="home-section-title">스페이스</h2>
-            <Link to="/spaces" className="home-section-link">
-              모든 스페이스 보기
-            </Link>
-          </div>
-          {!spacesLoaded ? (
-            <SpaceCardsSkeleton />
-          ) : (
-          <ul className="home-space-grid">
-            {orderedSpaces.map((space) => (
-              <li key={space.id}>
-                <button
-                  type="button"
-                  className="home-space-card"
-                  aria-label={`${space.name} (${space.key})`}
-                  onClick={() => navigate(`/spaces/${space.id}`)}
-                >
-                  <Avatar
-                    className="home-space-card-avatar"
-                    name={space.name}
-                    color="auto"
-                    size="medium"
-                    aria-hidden="true"
-                  />
-                  <span className="home-space-card-text">
-                    <TruncatedText className="home-space-card-name" text={space.name} />
-                    <span className="home-space-card-key">{space.key}</span>
-                  </span>
-                  {starred.includes(space.id) ? (
-                    <Star className="home-space-card-star" size={14} aria-hidden="true" fill="currentColor" />
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-          )}
-        </section>
-      ) : null}
-
       {/* 전체 스페이스를 합친 최근 업데이트 — 스페이스 개요의 같은 목록에 스페이스 이름만 더 붙는다.
-        * 위의 필 토글로 팔로잉·인기 피드와 바꿔 본다(컨플 홈 "Discover what's happening"). */}
-      {/* 섹션 제목은 "새 소식" — 첫 피드 필이 "최근 업데이트"라 같은 말이 두 번 보였다(컨플 홈도 섹션은
-        * "Discover what's happening", 첫 탭이 "Recent updates"로 다르다) */}
+        * 섹션 머리 오른쪽의 세그먼트로 팔로잉·인기 피드와 바꿔 본다(컨플 홈 "Discover what's happening").
+        * 섹션 제목은 "새 소식" — 첫 세그먼트가 "최근 업데이트"라 같은 말이 두 번 보이지 않게. */}
       <section className="home-section" aria-label="새 소식">
-        <h2 className="home-section-title">새 소식</h2>
-        <div className="home-feed-toggle" role="group" aria-label="피드 보기">
-          {feedOptions.map((option) => (
-            <button
-              key={option.kind}
-              type="button"
-              className="home-feed-pill"
-              aria-pressed={feed === option.kind}
-              onClick={() => selectFeed(option.kind)}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="home-section-head">
+          <h2 className="home-section-title">새 소식</h2>
+          <div className="home-feed-toggle" role="group" aria-label="피드 보기">
+            {feedOptions.map((option) => (
+              <button
+                key={option.kind}
+                type="button"
+                className="home-feed-pill"
+                aria-pressed={feed === option.kind}
+                onClick={() => selectFeed(option.kind)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
         {feed !== "recent" ? (
           <FeedList
@@ -503,6 +487,50 @@ export function HomePage() {
           </ul>
         )}
       </section>
+      </div>
+
+      {/* 스페이스 진입점 — 홈이 방문 기록만 보여주면 처음 온 사용자는 빈 화면에서 시작할 곳이 없다.
+        * 디렉토리(/spaces)의 요약판으로, 별표한 것이 앞에 온다. 카드 그리드 대신 레일 목록(D9). */}
+      {!spacesLoaded || spaces.length > 0 ? (
+        <div className="home-rail">
+        <section className="home-section" aria-label="스페이스">
+          <div className="home-section-head">
+            <h2 className="home-section-title">스페이스</h2>
+            <Link to="/spaces" className="home-section-link">
+              모든 스페이스 보기
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+          {!spacesLoaded ? (
+            <SpaceCardsSkeleton />
+          ) : (
+          <ul className="home-space-grid">
+            {orderedSpaces.map((space) => (
+              <li key={space.id}>
+                <button
+                  type="button"
+                  className="home-space-card"
+                  aria-label={`${space.name} (${space.key})`}
+                  onClick={() => navigate(`/spaces/${space.id}`)}
+                >
+                  <SpaceTile id={space.id} name={space.name} />
+                  <span className="home-space-card-text">
+                    <TruncatedText className="home-space-card-name" text={space.name} />
+                  </span>
+                  <span className="home-space-card-key">{space.key}</span>
+                  {/* 별표 상태 — 채운 노랑 별(포인트)만 표시한다. 장식이라 접근 이름은 버튼 라벨이 맡는다 */}
+                  {starred.includes(space.id) ? (
+                    <Star className="home-space-card-star" size={14} aria-hidden="true" />
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+          )}
+        </section>
+        </div>
+      ) : null}
+      </div>
     </div>
   );
 }

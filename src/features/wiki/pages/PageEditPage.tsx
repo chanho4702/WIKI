@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useBlocker, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { Banner, Button, ConfirmDialog, TextField, Tooltip, useToast } from "@chanho/react";
-import { MessageSquare, MoveHorizontal } from "lucide-react";
+import { Check, MessageSquare, MoveHorizontal } from "lucide-react";
 import {
   commitCollaborationDraft,
   createPage,
@@ -570,8 +570,12 @@ export function PageEditPage() {
           className={`edit-chrome-status${titleDirty || bodyDirty ? " edit-chrome-status--dirty" : ""}`}
           role="status"
         >
-          {/* 점 인디케이터(초록=저장됨/주황=미저장) — 색만으로 구분하지 않게 문구는 그대로 둔다 */}
-          <span className="edit-chrome-status-dot" aria-hidden="true" />
+          {/* 저장됨은 체크, 미저장은 주황 점 — 색만으로 구분하지 않게 문구는 그대로 둔다 */}
+          {titleDirty || bodyDirty ? (
+            <span className="edit-chrome-status-dot" aria-hidden="true" />
+          ) : (
+            <Check size={14} aria-hidden="true" className="edit-chrome-status-check" />
+          )}
           {titleDirty || bodyDirty
             ? "저장되지 않은 변경"
             : isDraft
@@ -591,7 +595,7 @@ export function PageEditPage() {
             <Tooltip content={width === "full" ? "기본 너비로" : "전체 너비로"}>
               <Button
                 size="small"
-                variant="subtle"
+                variant="ghost"
                 iconOnly
                 className="edit-chrome-width-toggle"
                 aria-label="전체 너비"
@@ -627,7 +631,7 @@ export function PageEditPage() {
               {isDraft ? "게시" : "업데이트"}
             </Button>
           </div>
-          <Button variant="subtle" onClick={() => void handleCancel()}>
+          <Button variant="secondary" onClick={() => void handleCancel()}>
             닫기
           </Button>
         </div>
@@ -740,6 +744,7 @@ export function PageEditPage() {
               <EmojiPicker
                 triggerLabel="페이지 이모지"
                 triggerChar={icon}
+                triggerText="아이콘 추가"
                 onPick={changeIcon}
                 onClear={() => changeIcon(null)}
               />

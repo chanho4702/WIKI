@@ -121,13 +121,13 @@ describe("Task 19 사이드바 너비 조절(리사이저)", () => {
 
     const resizer = screen.getByRole("separator", { name: "사이드바 너비 조절" });
     const aside = document.querySelector(".wiki-sidebar") as HTMLElement;
-    expect(aside.style.width).toBe("260px"); // 기본값
+    expect(aside.style.width).toBe("248px"); // 기본값
 
     resizer.focus();
     await user.keyboard("{ArrowRight}");
 
-    expect(aside.style.width).toBe("276px");
-    expect(resizer).toHaveAttribute("aria-valuenow", "276");
+    expect(aside.style.width).toBe("264px");
+    expect(resizer).toHaveAttribute("aria-valuenow", "264");
   });
 
   it("← 키를 누르면 aside 폭이 16px 줄어들고, 최솟값(200px) 아래로는 내려가지 않는다", async () => {
@@ -140,7 +140,7 @@ describe("Task 19 사이드바 너비 조절(리사이저)", () => {
 
     resizer.focus();
     await user.keyboard("{ArrowLeft}");
-    expect(aside.style.width).toBe("244px");
+    expect(aside.style.width).toBe("232px");
 
     // 최솟값까지 여러 번 눌러도 200px 밑으로는 내려가지 않는다
     for (let i = 0; i < 10; i += 1) {
@@ -158,13 +158,13 @@ describe("Task 19 사이드바 너비 조절(리사이저)", () => {
     resizer.focus();
     await user.keyboard("{ArrowRight}{ArrowRight}");
 
-    expect(localStorage.getItem("wiki.ui.sidebar.width")).toBe("292");
+    expect(localStorage.getItem("wiki.ui.sidebar.width")).toBe("280");
     unmount();
 
     renderApp();
     await screen.findByRole("navigation", { name: "페이지 트리" });
     const aside = document.querySelector(".wiki-sidebar") as HTMLElement;
-    expect(aside.style.width).toBe("292px");
+    expect(aside.style.width).toBe("280px");
   });
 });
 

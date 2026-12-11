@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate, useOutletContext, useParams, useLocation } from "react-router";
-import { Avatar, Banner, Button, Dropdown, Lozenge, PageHeader, Tooltip, useToast } from "@chanho/react";
+import { Link, Navigate, useNavigate, useOutletContext, useParams, useLocation } from "react-router";
+import { Avatar, Banner, Button, Dropdown, Lozenge, Tooltip, useToast } from "@chanho/react";
 import { parseTasks } from "../lib/tasks";
 import { DraftBadge } from "../components/DraftBadge";
 import { CopyPageDialog, MovePageDialog } from "../components/PageMoveCopyDialogs";
-import type { BreadcrumbItem } from "@chanho/react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { applyOverflowTitle } from "../components/TruncatedText";
-import { Archive, BadgeCheck, Copy, Download, FileText, FileUp, FolderInput, History, LayoutTemplate, Maximize2, Minimize2, MoreHorizontal, Share2, Trash2, Star, Lock, UserCog } from "lucide-react";
+import { Archive, BadgeCheck, ChevronRight, Copy, Download, FileText, FileUp, FolderInput, History, LayoutTemplate, Maximize2, Minimize2, MoreHorizontal, Pencil, Share2, Trash2, Star, Lock, UserCog } from "lucide-react";
 import type { DeletePageOptions, Page, PageNode, PageRestrictions, User } from "../store/types";
 import {
   deletePage,
@@ -327,9 +326,9 @@ export function PageViewPage() {
    * 브레드크럼 크럼에 넘칠 때만 title을 붙인다 — DS PageHeader는 label을 문자열로만 받아
    * 우리가 요소로 감쌀 수 없다. 그래서 헤더에 한 번 위임해 두고 렌더된 크럼을 직접 손댄다.
    */
-  const handleCrumbHover = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const handleCrumbHover = (event: ReactMouseEvent<HTMLElement>) => {
     const crumb = (event.target as HTMLElement).closest<HTMLElement>(
-      'nav > ol > li > a, nav > ol > li > [aria-current="page"]',
+      'ol > li > a, ol > li > [aria-current="page"]',
     );
     if (crumb && event.currentTarget.contains(crumb)) {
       applyOverflowTitle(crumb, crumb.textContent ?? "");
@@ -337,7 +336,7 @@ export function PageViewPage() {
   };
 
   // 경로: 스페이스 → 조상들 → 현재 페이지(href 없음 = 현재 위치)
-  const breadcrumbs: BreadcrumbItem[] = [
+  const breadcrumbs: { label: string; href?: string }[] = [
     { label: space.name, href: `/spaces/${space.id}` },
     ...ancestors.map((a) => ({ label: a.title, href: `/spaces/${space.id}/pages/${a.id}` })),
     { label: page.title },
@@ -369,20 +368,31 @@ export function PageViewPage() {
   };
 
   return (
-    <article className={`page-view${width === "full" ? " page-view--full" : ""}`}>
-      <PageHeader
-        className="page-view-header"
-        onMouseOver={handleCrumbHover}
-        breadcrumbs={breadcrumbs}
-        title={page.icon ? `${page.icon} ${page.title}` : page.title}
-        actions={
-          <>
+    <>
+      {/* 문서 상단 바(48px, 명세 §6.2) — 왼쪽 경로, 오른쪽 문서 액션. 제목 옆에 몰려 줄바꿈을 일으키던 액션을
+        * 본문 위 막대로 옮겼다. 본문 칼럼이 아니라 본문 영역 전체 폭을 쓰므로 article 바깥(.wiki-content의 자식)에 둔다. */}
+      <div className="page-view-bar">
+        <nav className="page-view-crumbs" aria-label="현재 위치" onMouseOver={handleCrumbHover}>
+          <ol>
+            {breadcrumbs.map((crumb, i) => (
+              <li key={i}>
+                {crumb.href ? (
+                  <Link to={crumb.href}>{crumb.label}</Link>
+                ) : (
+                  <span aria-current="page">{crumb.label}</span>
+                )}
+                {i < breadcrumbs.length - 1 ? <ChevronRight size={12} aria-hidden="true" /> : null}
+              </li>
+            ))}
+          </ol>
+        </nav>
+        <div className="page-view-actions">
             {/* 자물쇠(W18) — 제한이 있으면 채워진 자물쇠. 다이얼로그에서 보기/편집 제한 관리 */}
             {readOnly ? null : (
             <Tooltip content="페이지 제한">
               <Button
                 size="small"
-                variant="subtle"
+                variant="ghost"
                 iconOnly
                 aria-label="페이지 제한"
                 aria-pressed={
@@ -407,7 +417,7 @@ export function PageViewPage() {
             <Tooltip content={starredPages.includes(page.id) ? "별표 해제" : "별표"}>
               <Button
                 size="small"
-                variant="subtle"
+                variant="ghost"
                 iconOnly
                 aria-label="별표"
                 aria-pressed={starredPages.includes(page.id)}
@@ -421,11 +431,28 @@ export function PageViewPage() {
               </Button>
             </Tooltip>
             )}
+            {readOnly ? null : (
+              <>
+                <WatchButton pageId={page.id} />
+                {/* 히스토리(W30): 전용 화면으로 이동한다 — 모달로는 버전이 쌓일수록 읽히지 않았다 */}
+                <Tooltip content="히스토리">
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    iconOnly
+                    aria-label="히스토리"
+                    onClick={() => navigate(`/spaces/${space.id}/pages/${page.id}/history`)}
+                  >
+                    <History size={16} aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+              </>
+            )}
             {/* 전체 너비: 아이콘 버튼 + Tooltip. 접근 이름은 aria-label로 고정("전체 너비") */}
             <Tooltip content={width === "full" ? "기본 너비" : "전체 너비"}>
               <Button
                 size="small"
-                variant="subtle"
+                variant="ghost"
                 iconOnly
                 aria-label="전체 너비"
                 aria-pressed={width === "full"}
@@ -438,41 +465,28 @@ export function PageViewPage() {
                 )}
               </Button>
             </Tooltip>
-            {/* 편집만 primary — 화면의 핵심 액션. 읽기 전용 인스턴스에는 편집 라우트가 없다.
-              * 히스토리·구독·공유도 뺀다: 복원은 쓰기, 구독은 사용자 개념, 공유는 사용자 선택이
-              * 필요하다(주소 공유는 브라우저 주소창으로 충분하다). */}
+            {/* 보조·주 액션 묶음 — 아이콘 토글과 1px 선으로 가른다(명세 §6.2) */}
+            <span className="page-view-actions-sep" aria-hidden="true" />
             {readOnly ? null : (
               <>
+                {/* 공유(W23) — 보는 사람이면 누구나. 헤더 액션 중 가장 자주 눌리는 것이라 드롭다운에 숨기지 않는다 */}
+                <Button
+                  size="small"
+                  variant="secondary"
+                  iconBefore={<Share2 size={14} aria-hidden="true" />}
+                  onClick={() => setShareOpen(true)}
+                >
+                  공유
+                </Button>
                 {page.archivedAt ? null : (
                   <Button
                     size="small"
+                    iconBefore={<Pencil size={14} aria-hidden="true" />}
                     onClick={() => navigate(`/spaces/${space.id}/pages/${page.id}/edit`)}
                   >
                     편집
                   </Button>
                 )}
-                {/* 히스토리(W30): 전용 화면으로 이동한다 — 모달로는 버전이 쌓일수록 읽히지 않았다 */}
-                <Tooltip content="히스토리">
-                  <Button
-                    size="small"
-                    variant="subtle"
-                    iconOnly
-                    aria-label="히스토리"
-                    onClick={() => navigate(`/spaces/${space.id}/pages/${page.id}/history`)}
-                  >
-                    <History size={16} aria-hidden="true" />
-                  </Button>
-                </Tooltip>
-                <WatchButton pageId={page.id} />
-                {/* 공유(W23) — 보는 사람이면 누구나. 헤더 액션 중 가장 자주 눌리는 것이라 드롭다운에 숨기지 않는다 */}
-                <Button
-                  size="small"
-                  variant="subtle"
-                  iconBefore={<Share2 size={16} aria-hidden="true" />}
-                  onClick={() => setShareOpen(true)}
-                >
-                  공유
-                </Button>
               </>
             )}
             {/* 삭제는 "…" 드롭다운으로 이동 + confirm 다이얼로그 */}
@@ -480,7 +494,7 @@ export function PageViewPage() {
               trigger={
                 <Button
                   size="small"
-                  variant="subtle"
+                  variant="ghost"
                   iconOnly
                   aria-label="더 보기"
                   title="더 보기"
@@ -569,9 +583,12 @@ export function PageViewPage() {
                     ]),
               ]}
             />
-          </>
-        }
-      />
+        </div>
+      </div>
+    <article className={`page-view${width === "full" ? " page-view--full" : ""}`}>
+      <header className="page-view-header">
+        <h1>{page.icon ? `${page.icon} ${page.title}` : page.title}</h1>
+      </header>
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} page={page} />
       {readOnly ? null : (
         <>
@@ -756,5 +773,6 @@ export function PageViewPage() {
       <Backlinks pageId={page.id} spaceId={space.id} />
       <CommentSection pageId={page.id} users={users} />
     </article>
+    </>
   );
 }
