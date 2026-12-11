@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { TruncatedText, applyOverflowTitle, overflowTitleProps } from "./TruncatedText";
+import { TruncatedText, applyOverflowTitle, overflowTitleFromChildrenProps, overflowTitleProps } from "./TruncatedText";
 
 /** jsdom은 레이아웃을 계산하지 않아 두 값이 늘 0이다 — 넘침 여부를 직접 심는다. */
 function stubWidths(el: HTMLElement, scrollWidth: number, clientWidth: number) {
@@ -67,5 +67,39 @@ describe("overflowTitleProps", () => {
     await userEvent.hover(button);
 
     expect(button).toHaveAttribute("title", LONG);
+  });
+
+  it("두 줄 클램프(block)는 세로 넘침으로 판정한다 — 줄바꿈되어 가로로는 넘치지 않는다", () => {
+    const el = document.createElement("span");
+    stubWidths(el, 200, 200);
+    Object.defineProperty(el, "scrollHeight", { value: 72, configurable: true });
+    Object.defineProperty(el, "clientHeight", { value: 40, configurable: true });
+
+    applyOverflowTitle(el, LONG);
+    expect(el).not.toHaveAttribute("title");
+    applyOverflowTitle(el, LONG, "block");
+    expect(el).toHaveAttribute("title", LONG);
+  });
+
+  it("글자를 자르는 것이 안쪽 줄이면 그 줄을 재서 호스트 버튼에 title을 단다", async () => {
+    render(
+      <button type="button" {...overflowTitleFromChildrenProps(`${LONG} (PLAT)`, ".name, .key")}>
+        <span className="name">{LONG}</span>
+        <span className="key">PLAT · 스페이스</span>
+      </button>,
+    );
+    const button = screen.getByRole("button");
+    // 버튼 자체는 넘치지 않는다(자식이 스스로 잘라 냄) — 예전 판정은 여기서 툴팁을 놓쳤다
+    stubWidths(button, 200, 200);
+    stubWidths(screen.getByText(LONG), 480, 180);
+    stubWidths(screen.getByText("PLAT · 스페이스"), 90, 180);
+
+    await userEvent.hover(button);
+    expect(button).toHaveAttribute("title", `${LONG} (PLAT)`);
+
+    stubWidths(screen.getByText(LONG), 120, 180);
+    await userEvent.unhover(button);
+    await userEvent.hover(button);
+    expect(button).not.toHaveAttribute("title");
   });
 });

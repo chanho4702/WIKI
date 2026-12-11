@@ -1,3 +1,6 @@
+// 서체 — 토큰의 family 'Pretendard Variable'을 채운다. DS는 글꼴을 배포하지 않아 앱이 싣는다. 온프렘이라
+// 외부 CDN 대신 woff2를 번들에 넣고, dynamic-subset이라 화면에 쓰인 글자의 조각만 내려받는다(OFL-1.1).
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@chanho/tokens/css";
 import "@chanho/react/styles.css";
 // 공용 조직 관리 화면(U4) — 패키지가 자기 스타일을 함께 싣지 않는다(호스트가 순서를 정한다)

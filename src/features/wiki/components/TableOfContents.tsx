@@ -19,12 +19,19 @@ export function scrollToWikiHeading(slug: string): boolean {
   if (!target || !scroller) return false;
 
   const paddingTop = Number.parseFloat(window.getComputedStyle(scroller).paddingTop) || 0;
+  const stickyBar = scroller.querySelector<HTMLElement>(":scope > .page-view-bar");
+  const barHeight = stickyBar ? stickyBar.getBoundingClientRect().height : 0;
   const top =
     scroller.scrollTop
     + target.getBoundingClientRect().top
     - scroller.getBoundingClientRect().top
-    - paddingTop;
+    - paddingTop
+    - barHeight;
   scroller.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  // 첫 진입(`#slug`)이면 브라우저가 레이아웃이 바뀔 때마다(글꼴 조각 도착 등) 자체 앵커 점프를 다시 한다.
+  // 그 점프도 같은 자리에 멈추도록 스크롤러의 scroll-padding(app.css)이 읽는 막대 높이를 실측값으로 둔다 —
+  // 헤딩 노드는 다시 그려질 수 있어 헤딩이 아니라 스크롤러에 단다.
+  if (stickyBar) scroller.style.setProperty("--page-view-bar-height", `${barHeight}px`);
   return true;
 }
 

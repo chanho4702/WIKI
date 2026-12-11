@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "./testUtils";
+import * as wikiStore from "../features/wiki/store/wikiStore";
 import { __resetForTest } from "../features/wiki/store/wikiStore";
 import { createSeedData } from "../mock/seed";
 
@@ -80,5 +81,24 @@ describe("W9 홈 대시보드(/home)", () => {
     expect(links[0]).toHaveTextContent("시작하기");
     expect(links[0]).toHaveAttribute("href", "/spaces/sp1/pages/pg1");
     expect(within(section).getAllByText("개발 위키", { exact: false }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("홈 인사말 — 셸의 현재 사용자 공유", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("인사말 이름은 셸이 읽은 사용자다 — 홈에 다시 와도 /api/me를 또 부르지 않는다", async () => {
+    const user = userEvent.setup();
+    const getCurrentUser = vi.spyOn(wikiStore, "getCurrentUser");
+    renderApp("/home");
+
+    await waitFor(() => expect(document.querySelector(".home-eyebrow")).toHaveTextContent(/^김찬호 · /));
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+
+    // 다른 화면에 갔다가 홈으로 돌아온다
+    await user.click(screen.getAllByRole("link", { name: /스페이스/ })[0]);
+    await user.click(await screen.findByRole("link", { name: "홈" }));
+    await waitFor(() => expect(document.querySelector(".home-eyebrow")).toHaveTextContent(/^김찬호 · /));
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
   });
 });

@@ -15,14 +15,20 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     // 앱과 `@chanho/org-admin`이 같은 react-router 한 벌을 봐야 한다 - 갈리면 라우터 컨텍스트가 둘이 된다
     resolve: { dedupe: ["react", "react-dom", "react-router"] },
-    server: proxyTarget
-      ? {
-          proxy: {
-            "/api": { target: proxyTarget, changeOrigin: true, ws: true },
-            "/oauth2": { target: proxyTarget, changeOrigin: true },
-            "/login": { target: proxyTarget, changeOrigin: true },
-          },
-        }
-      : undefined,
+    server: {
+      proxy: {
+        // 제품 전환 메뉴·스마트 링크의 `/alm/...`은 운영에서 nginx 단일 오리진이 ALM 앱으로 보낸다.
+        // 단독 dev 서버(목업 포함)에는 그 오리진이 없으므로 dev에서만 ALM dev 서버로 넘긴다 — 링크 주소는
+        // 운영과 같은 상대 경로로 둔다. ALM dev는 base `/alm/`이라 HMR까지 이 경로 아래에 있다(ws).
+        "/alm/": { target: env.VITE_ALM_DEV_ORIGIN || "http://localhost:5175", changeOrigin: true, ws: true },
+        ...(proxyTarget
+          ? {
+              "/api": { target: proxyTarget, changeOrigin: true, ws: true },
+              "/oauth2": { target: proxyTarget, changeOrigin: true },
+              "/login": { target: proxyTarget, changeOrigin: true },
+            }
+          : {}),
+      },
+    },
   };
 });

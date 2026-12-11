@@ -4,7 +4,7 @@
 각 패키지의 저작권 고지와 라이선스 전문은 해당 패키지 배포본(`node_modules/<패키지>/LICENSE`)과 아래 홈페이지에 있다.
 
 - 생성: `infra-settings/scripts/notices/New-FrontendNotices.ps1` (기준 `pnpm-lock.yaml` sha256 `8181eaeb3e68`)
-- 패키지 수: 428
+- 패키지 수: 429
 - 상표: Jira, Confluence, Atlassian은 Atlassian Pty Ltd의 상표이며 본 제품은 Atlassian과 무관합니다.
 
 ## 검토 필요 (카피레프트·소스공개·비자유·미확인 라이선스)
@@ -23,8 +23,17 @@
 | ISC | 39 |
 | MIT | 374 |
 | MIT (LICENSE 파일 판정) | 1 |
+| OFL-1.1 | 1 |
 | Python-2.0 | 1 |
 | Unlicense | 1 |
+
+## OFL-1.1
+
+서체 — 번들에 woff2로 포함된다(재배포 허용, 서체 단독 판매 금지·예약 서체명 조건). 라이선스 전문: https://github.com/orioncactus/pretendard/blob/main/LICENSE (패키지 배포본에는 LICENSE 파일이 없다).
+
+| 패키지 | 버전 | 저자 | 홈페이지 |
+|---|---|---|---|
+| pretendard | 1.3.9 | Kil Hyung-jin (orioncactus) | https://github.com/orioncactus/pretendard |
 
 ## (MPL-2.0 OR Apache-2.0)
 

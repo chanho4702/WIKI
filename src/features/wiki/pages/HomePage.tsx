@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { Button, EmptyState, Skeleton } from "@chanho/react";
 import { ArrowRight, FileText, Folder, History, Star } from "lucide-react";
 import type { FeedPageRow, PageNode, Space, User } from "../store/types";
 import {
-  getCurrentUser,
   getPage,
   listFollowingFeed,
   listPopularFeed,
@@ -24,6 +23,7 @@ import { useReadOnly } from "../lib/readOnly";
 import { TruncatedText, overflowTitleProps } from "../components/TruncatedText";
 import { SkeletonLine, SkeletonRegion } from "../components/WikiSkeleton";
 import { SpaceTile } from "../components/SpaceTile";
+import type { WikiOutletContext } from "../components/wikiContext";
 
 /** 홈 "최근 업데이트" 피드 길이 — 스페이스 개요(8)와 같은 기준, 전체 스페이스를 합친 뒤 자른다. */
 const RECENT_LIMIT = 8;
@@ -189,19 +189,9 @@ export function HomePage() {
   const [feedState, setFeedState] = useState<FeedState>({ kind: "loading" });
   const [feedAttempt, setFeedAttempt] = useState(0);
   // 머리 눈썹("이름 · 날짜") — 이름을 못 읽으면 날짜만. 공개 문서에는 사람 개념이 없다.
-  const [meName, setMeName] = useState<string | null>(null);
-  useEffect(() => {
-    if (readOnly) return;
-    let active = true;
-    void getCurrentUser()
-      .then((me) => {
-        if (active) setMeName(me.name);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [readOnly]);
+  // 셸이 이미 읽은 현재 사용자를 쓴다 — 홈에 올 때마다 `/api/me`를 다시 부르지 않는다.
+  // Outlet 없이 띄운 화면(단위 테스트)에는 컨텍스트가 없어 날짜만 보인다.
+  const meName = useOutletContext<WikiOutletContext | undefined>()?.currentUser?.name ?? null;
   const today = new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
 
   useEffect(() => {
@@ -401,7 +391,9 @@ export function HomePage() {
                     <SpaceTile id={spaceId} name={space?.name ?? ""} icon={<FileText size={14} aria-hidden="true" />} />
                     {space ? <span className="home-resume-space-name">{space.name}</span> : null}
                   </span>
-                  <TruncatedText className="home-resume-title" text={title} />
+                  {/* 두 줄 클램프 — 한 줄 말줄임(.wiki-truncate, nowrap)을 붙이면 클램프가 무력해져 접두어가 같은
+                    * 제목이 구별되지 않는다. 그래서 TruncatedText 대신 세로 넘침으로 툴팁을 판정한다. */}
+                  <span className="home-resume-title" {...overflowTitleProps(title, "block")}>{title}</span>
                   {/* 서버 방문 원장에는 시각이 없다 — 이 브라우저에 남은 방문 시각이 있을 때만 줄을 둔다 */}
                   {visitedAt ? <span className="home-resume-meta">방문 {relativeTime(visitedAt)}</span> : null}
                 </button>

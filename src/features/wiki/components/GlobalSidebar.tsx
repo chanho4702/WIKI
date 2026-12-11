@@ -12,7 +12,7 @@ import { TreeSkeleton } from "./WikiSkeleton";
 import { useCreateContent } from "../lib/useCreateContent";
 import { CreateContentMenu } from "./CreateContentMenu";
 import { SidebarResizer } from "./SidebarResizer";
-import { TruncatedText, overflowTitleProps } from "./TruncatedText";
+import { TruncatedText, overflowTitleFromChildrenProps } from "./TruncatedText";
 import { SpaceFlyout } from "./SpaceFlyout";
 import { useSidebarPrefs } from "../lib/sidebarPrefs";
 import { useStarredSpaces } from "../lib/starredSpaces";
@@ -422,7 +422,7 @@ export function GlobalSidebar({ spaces, space, tree, reloadPages, onCreateSpace,
                 aria-expanded={spaceFlyoutOpen}
                 aria-label={`스페이스 전환: ${space.name}`}
                 onClick={() => setSpaceFlyoutOpen((prev) => !prev)}
-                {...overflowTitleProps(`${space.name} (${space.key})`)}
+                {...overflowTitleFromChildrenProps(`${space.name} (${space.key})`, ".space-switcher-name, .space-switcher-key")}
               >
                 <span className="space-switcher-name">{space.name}</span>
                 <span className="space-switcher-key">{space.key} · 스페이스</span>

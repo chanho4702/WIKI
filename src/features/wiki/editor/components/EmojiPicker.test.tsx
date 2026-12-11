@@ -266,4 +266,17 @@ describe("EmojiPicker", () => {
     expect(trigger).toHaveFocus();
     editor.destroy();
   });
+
+  it("보이는 글자(아이콘 추가)가 있는 빈 상태에서는 접근 이름이 그 글자를 포함하고, 고른 뒤에는 원래 이름이다", () => {
+    const { rerender } = render(
+      <EmojiPicker triggerLabel="페이지 이모지" triggerText="아이콘 추가" onPick={() => {}} />,
+    );
+    expect(screen.getByText("아이콘 추가")).toBeInTheDocument();
+    const empty = screen.getByRole("button", { name: /^아이콘 추가/ });
+    expect(empty).toHaveAccessibleName("아이콘 추가 (페이지 이모지)");
+
+    rerender(<EmojiPicker triggerLabel="페이지 이모지" triggerText="아이콘 추가" triggerChar="🚀" onPick={() => {}} />);
+    expect(screen.getByRole("button", { name: "페이지 이모지" })).toBeInTheDocument();
+    expect(screen.queryByText("아이콘 추가")).not.toBeInTheDocument();
+  });
 });

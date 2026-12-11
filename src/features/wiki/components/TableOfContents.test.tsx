@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { extractHeadings, TableOfContents } from "./TableOfContents";
+import { extractHeadings, scrollToWikiHeading, TableOfContents } from "./TableOfContents";
 import { MarkdownView } from "./MarkdownView";
 
 describe("extractHeadings", () => {
@@ -141,6 +141,36 @@ describe("TableOfContents", () => {
 
     expect(scrollTo).toHaveBeenCalledWith({ top: 396, behavior: "auto" });
     expect(decodeURIComponent(window.location.hash.slice(1))).toBe("참석자");
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
+  it("문서 상단 sticky 막대가 있으면 그 실제 높이만큼 더 내려 헤딩을 막대 아래에 둔다", () => {
+    const { container } = render(
+      <main className="wiki-content" style={{ paddingTop: 24 }}>
+        <div className="page-view-bar">경로 · 공유 · 편집</div>
+        <TableOfContents markdown={"# 회의록\n\n## 참석자\n\n## 안건"} variant="inline" />
+        <h2 id="참석자">참석자</h2>
+      </main>,
+    );
+    const main = container.querySelector<HTMLElement>(".wiki-content")!;
+    const bar = container.querySelector<HTMLElement>(".page-view-bar")!;
+    const heading = container.querySelector<HTMLElement>("#참석자")!;
+    Object.defineProperty(main, "scrollTop", { value: 120, writable: true });
+    main.getBoundingClientRect = () => ({ top: 100 } as DOMRect);
+    // 좁은 화면에서 줄바꿈돼 48px보다 커진 막대
+    bar.getBoundingClientRect = () => ({ top: 100, height: 92 } as DOMRect);
+    heading.getBoundingClientRect = () => ({ top: 400 } as DOMRect);
+    const scrollTo = vi.fn();
+    main.scrollTo = scrollTo;
+
+    // 헤딩 URL 경로(PageViewPage의 hash 효과)도 같은 함수를 쓴다
+    expect(scrollToWikiHeading("참석자")).toBe(true);
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 304, behavior: "auto" });
+    // 브라우저의 뒤늦은 기본 앵커 점프도 막대 아래에 멈추게 — app.css scroll-padding이 읽는 실측 높이
+    expect(main.style.getPropertyValue("--page-view-bar-height")).toBe("92px");
+
+    fireEvent.click(screen.getByRole("link", { name: "참석자" }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 304, behavior: "auto" });
     window.history.replaceState(null, "", window.location.pathname);
   });
 });

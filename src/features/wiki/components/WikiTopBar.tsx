@@ -5,7 +5,7 @@ import { Avatar, Badge, Button, Dropdown, Modal, ProductSwitcher, TopBar } from 
 import { Bell, Database, DatabaseBackup, Keyboard, KeyRound, LogOut, Moon, PanelLeft, ScrollText, Settings, SlidersHorizontal, Sun, UserRound, Users } from "lucide-react";
 import { personPath } from "../lib/people";
 import type { User } from "../store/types";
-import { getCurrentUser, getOrgMe } from "../store/wikiStore";
+import { getOrgMe } from "../store/wikiStore";
 import { useTheme } from "../../../app/theme";
 import { useAuth } from "../../../auth/AuthGate";
 import { GlobalSearchField } from "./GlobalSearchField";
@@ -29,6 +29,8 @@ export interface WikiTopBarProps {
   sidebarExpanded?: boolean;
   /** 헤더 중앙 검색 인풋 오른쪽에 놓이는 "만들기" 컨트롤(선택). */
   create?: ReactNode;
+  /** 셸이 읽은 현재 사용자(null이면 아바타 메뉴를 그리지 않는다) — 홈 인사말과 같은 값을 공유한다. */
+  currentUser: User | null;
 }
 
 /**
@@ -37,11 +39,10 @@ export interface WikiTopBarProps {
  * 없는 화면에서도 재사용하기 위해 onSidebarToggle을 선택적으로 받는다 — 계약: WikiLayout의
  * 동작은 이 추출 전후로 무변경이다.
  */
-export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create }: WikiTopBarProps) {
+export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create, currentUser: me }: WikiTopBarProps) {
   const readOnly = useReadOnly();
   const { theme, toggle } = useTheme();
   const { user: authUser, logout } = useAuth();
-  const [me, setMe] = useState<User | null>(null);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const navigate = useNavigate();
   /*
@@ -78,15 +79,6 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create }: WikiTop
   const features = usePlatformFeatures();
   const reindexAvailable = features?.search.reindex ?? false;
 
-  // 익명 인스턴스는 `/api/me`를 호출하지 않는다 — me가 null이면 아바타 자체가 뜨지 않는다.
-  // 실패도 삼킨다: 사용자 이름을 못 읽는 것이 상단바 전체를 죽일 이유는 아니다.
-  useEffect(() => {
-    if (readOnly) return;
-    void getCurrentUser()
-      .then(setMe)
-      .catch(() => setMe(null));
-  }, [readOnly]);
-
   return (
     <TopBar
       searchTrailing={
@@ -120,7 +112,8 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create }: WikiTop
               current={CURRENT_PRODUCT}
               products={switcherProducts(features?.products)}
               onNavigate={(product, event) => {
-                // 이 앱 안의 이동은 라우터로 — 전체 새로 고침을 피한다
+                // 이 앱 안의 이동은 라우터로 — 전체 새로 고침을 피한다. 수정 키·가운데 클릭(새 탭·새 창)은
+                // DS(0.19.1~)가 이 콜백을 부르지 않고 앵커 기본 동작에 맡긴다.
                 if (product.id === CURRENT_PRODUCT) {
                   event.preventDefault();
                   navigate("/home");

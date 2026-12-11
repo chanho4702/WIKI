@@ -2,7 +2,8 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { Button } from "@chanho/react";
 import { FileUp, FolderPlus, MapPin, Plus } from "lucide-react";
-import type { PageType, Space } from "../store/types";
+import type { PageType, Space, User } from "../store/types";
+import { getCurrentUser } from "../store/wikiStore";
 import { GlobalSidebar } from "./GlobalSidebar";
 import { syncStarsFromServer } from "../lib/starSync";
 import { SpaceSettingsSidebar } from "./SpaceSettingsSidebar";
@@ -41,6 +42,26 @@ export function AppShell({ spaces, onSpacesChanged }: AppShellProps) {
   const navigate = useNavigate();
   const { pathname, key: locationKey } = useLocation();
   const { collapsed, setCollapsed } = useSidebarPrefs();
+  /*
+   * 현재 사용자는 셸이 한 번 읽어 상단바(아바타·메뉴)와 본문 화면(홈 인사말)에 함께 내려 준다 —
+   * 화면마다 따로 읽으면 홈에 올 때마다 `/api/me`가 다시 나간다. 익명(읽기 전용) 인스턴스는 묻지 않는다.
+   * 실패는 삼킨다: 이름을 못 읽는 것이 셸 전체를 죽일 이유는 아니다(이름 자리만 빠진다).
+   */
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  useEffect(() => {
+    if (readOnly) return;
+    let active = true;
+    void getCurrentUser()
+      .then((me) => {
+        if (active) setCurrentUser(me);
+      })
+      .catch(() => {
+        if (active) setCurrentUser(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [readOnly]);
   const mainRef = useRef<HTMLElement>(null);
   const [compactLayout, setCompactLayout] = useState(
     () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 700px)").matches,
@@ -197,7 +218,12 @@ export function AppShell({ spaces, onSpacesChanged }: AppShellProps) {
 
   // 홈·디렉토리 라우트도 이 컨텍스트를 받지만 space를 읽지 않는다(스페이스 페이지 화면만 읽는다).
   // 스페이스 라우트에서는 위 리다이렉트로 space가 non-null임이 보장되므로 캐스트가 안전하다.
-  const outletContext: WikiOutletContext = { space: space as Space, reloadPages, reloadSpaces: onSpacesChanged };
+  const outletContext: WikiOutletContext = {
+    space: space as Space,
+    reloadPages,
+    reloadSpaces: onSpacesChanged,
+    currentUser,
+  };
 
   return (
     <div className="wiki-layout">
@@ -216,6 +242,7 @@ export function AppShell({ spaces, onSpacesChanged }: AppShellProps) {
         본문으로 건너뛰기
       </a>
       <WikiTopBar
+        currentUser={currentUser}
         onSidebarToggle={() => {
           if (compactLayout) {
             setMobileNavigation(sidebarExpanded ? null : { locationKey });

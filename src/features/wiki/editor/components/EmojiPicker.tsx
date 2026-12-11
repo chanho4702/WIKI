@@ -26,7 +26,8 @@ export interface EmojiPickerProps {
   triggerChar?: string | null;
   /**
    * 고른 이모지가 없을 때 아이콘 옆에 보일 글자(예: "아이콘 추가") — 아이콘만으로는 무엇을 하는 자리인지
-   * 드러나지 않았다(Work 리디자인 §6.3 발견성). 접근 이름은 triggerLabel 그대로다.
+   * 드러나지 않았다(Work 리디자인 §6.3 발견성). 이 글자가 보이는 동안에는 접근 이름도 이 글자로 시작한다
+   * (WCAG 2.5.3 Label in Name — 음성 입력 사용자가 보이는 글자를 말해 누를 수 있어야 한다).
    */
   triggerText?: string;
   /** 지정하면 팝오버 하단에 "이모지 제거" 버튼을 렌더한다(현재 값이 있을 때의 해제 경로). */
@@ -53,6 +54,9 @@ export function EmojiPicker({
   editor, open: openProp, onOpenChange: onOpenChangeProp, onPick, triggerLabel, triggerChar, triggerText, onClear,
 }: EmojiPickerProps) {
   const [open, setOpen] = useControlledOpenState("EmojiPicker", openProp, onOpenChangeProp);
+  const label = triggerLabel ?? "이모지";
+  const showText = !triggerChar && !!triggerText;
+  const accessibleName = showText ? `${triggerText} (${label})` : label;
 
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState(EMOJI_CATEGORIES[0].id);
@@ -145,10 +149,10 @@ export function EmojiPicker({
       <button
         type="button"
         ref={triggerRef}
-        aria-label={triggerLabel ?? "이모지"}
-        title={triggerLabel ?? "이모지"}
+        aria-label={accessibleName}
+        title={label}
         aria-expanded={open}
-        className={`emoji-picker-trigger${!triggerChar && triggerText ? " emoji-picker-trigger--text" : ""}`}
+        className={`emoji-picker-trigger${showText ? " emoji-picker-trigger--text" : ""}`}
         onClick={() => setOpen(!open)}
       >
         {triggerChar ? (
@@ -156,7 +160,7 @@ export function EmojiPicker({
         ) : (
           <>
             <Smile size={16} aria-hidden />
-            {triggerText ? <span aria-hidden="true">{triggerText}</span> : null}
+            {showText ? <span aria-hidden="true">{triggerText}</span> : null}
           </>
         )}
       </button>

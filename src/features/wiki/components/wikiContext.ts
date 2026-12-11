@@ -1,4 +1,4 @@
-import type { Space } from "../store/types";
+import type { Space, User } from "../store/types";
 
 /**
  * 스페이스 라우트(`/spaces/:spaceId/*`)의 하위 페이지에 Outlet으로 전달하는 컨텍스트.
@@ -22,4 +22,9 @@ export interface WikiOutletContext {
    * 선택인 이유: 하위 화면을 Outlet 없이 띄우는 테스트 하네스가 이 값을 주지 않는다.
    */
   reloadSpaces?: () => void | Promise<void>;
+  /**
+   * 셸(AppShell)이 한 번 읽은 현재 사용자 — 아직 못 읽었거나 실패·익명이면 null.
+   * 선택인 이유: 하위 화면을 Outlet 없이 띄우는 테스트 하네스가 이 값을 주지 않는다.
+   */
+  currentUser?: User | null;
 }

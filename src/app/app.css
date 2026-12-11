@@ -573,6 +573,9 @@ body {
 }
 
 .wiki-content {
+  /* 본문 안의 absolute 요소(시각적 숨김 라벨 등)의 기준 상자 — 없으면 문서 기준으로 놓여 html이 스크롤
+   * 가능해지고, 브라우저 앵커 점프가 헤더째 문서를 밀어 올렸다. */
+  position: relative;
   flex: 1;
   min-width: 0;
   overflow-y: auto; /* .wiki-layout이 뷰포트 고정 높이가 됨에 따라 본문 스크롤을 여기서 전담 */
@@ -1172,6 +1175,12 @@ body {
 .page-view--full {
   max-width: none;
   margin: 0;
+}
+
+/* 상단 바가 있는 본문 — 브라우저의 앵커 점프·포커스 스크롤도 막대 아래에 멈추게 한다(WCAG 2.4.11).
+ * 막대 높이는 줄바꿈으로 달라지므로 헤딩 이동(scrollToWikiHeading)이 실측값을 변수로 넘긴다. */
+.wiki-content:has(> .page-view-bar) {
+  scroll-padding-top: calc(var(--page-view-bar-height, 48px) + var(--wiki-content-pad-y));
 }
 
 /* 문서 상단 바(48px, 명세 §6.2) — .wiki-content의 직계 자식이라 본문 영역 전체 폭을 쓴다. 콘텐츠 여백만큼
@@ -9385,7 +9394,8 @@ a.page-view-owner:hover {
 
 /* ── Work 리디자인 편집기 상단(명세 §6.3) ──────────────────────
  * 이모지가 없을 때는 "아이콘 추가" 글자 버튼을 제목 위 한 줄에 둔다(노션식 발견성). 고른 뒤에는
- * 예전처럼 제목 왼쪽 큰 이모지 — 같은 트리거라 접근 이름("페이지 이모지")은 그대로다. */
+ * 예전처럼 제목 왼쪽 큰 이모지 — 같은 트리거다. 접근 이름은 글자가 보일 때 "아이콘 추가 (페이지 이모지)",
+ * 고른 뒤에는 "페이지 이모지"(EmojiPicker, WCAG 2.5.3). */
 .page-edit .page-edit-title-row:has(.emoji-picker-trigger--text) {
   flex-direction: column;
   align-items: flex-start;

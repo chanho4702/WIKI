@@ -142,3 +142,33 @@ describe("홈 요청 팬아웃(W-13)", () => {
     expect(peak).toBeLessThanOrEqual(4);
   });
 });
+
+describe("이어서 작업 카드 제목", () => {
+  it("두 줄 클램프가 한 줄 말줄임(.wiki-truncate)에 덮이지 않고, 세로로 넘칠 때만 툴팁을 단다", async () => {
+    const LONG = "작업 보고서 — 2026-12 위키 리디자인 교차 리뷰 반영과 배포 결과 정리";
+    localStorage.setItem("wiki.ui.recentVisits", JSON.stringify([{ id: "pg2", at: new Date().toISOString() }]));
+    vi.spyOn(store, "listRecentPages").mockResolvedValue([
+      { id: "pg2", spaceId: "sp1", spaceName: "개발", title: LONG, icon: null, type: "page" },
+    ]);
+    renderHome();
+
+    const card = await screen.findByRole("button", { name: new RegExp(LONG) });
+    const title = card.querySelector<HTMLElement>(".home-resume-title")!;
+    expect(title).toHaveTextContent(LONG);
+    expect(title).not.toHaveClass("wiki-truncate");
+
+    Object.defineProperty(title, "scrollHeight", { value: 72, configurable: true });
+    Object.defineProperty(title, "clientHeight", { value: 40, configurable: true });
+    await userEvent.hover(title);
+    expect(title).toHaveAttribute("title", LONG);
+  });
+});
+
+describe("홈 인사말", () => {
+  it("현재 사용자를 직접 다시 묻지 않는다 — 셸이 읽은 값을 공유한다", async () => {
+    const getCurrentUser = vi.spyOn(store, "getCurrentUser");
+    renderHome();
+    await screen.findByRole("heading", { name: "마지막 작업하던 곳에서 다시 시작" });
+    expect(getCurrentUser).not.toHaveBeenCalled();
+  });
+});

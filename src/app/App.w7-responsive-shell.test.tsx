@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "./testUtils";
 import { __resetForTest } from "../features/wiki/store/wikiStore";
@@ -136,6 +136,18 @@ describe("상단바 제품 전환", () => {
     // 현재 제품을 다시 고르면 페이지를 새로 읽지 않고 라우터로 홈에 간다
     await user.click(work);
     expect(await screen.findByRole("heading", { name: "홈", level: 1 })).toBeInTheDocument();
+  });
+
+  it("현재 제품을 Ctrl/Cmd로 누르면 가로채지 않는다 — 새 탭 열기는 링크에 맡긴다", async () => {
+    const user = userEvent.setup();
+    renderApp("/spaces");
+    await user.click(await screen.findByRole("button", { name: "제품 전환 — 현재 WorkPage" }));
+    const work = await screen.findByRole("menuitem", { name: /WorkPage/ });
+
+    // fireEvent는 preventDefault되면 false를 돌려준다
+    expect(fireEvent.click(work, { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(work, { metaKey: true })).toBe(true);
+    expect(screen.queryByRole("heading", { name: "홈", level: 1 })).not.toBeInTheDocument();
   });
 
   it("공개 문서 인스턴스는 전환 없이 워드마크 홈 링크만 둔다", async () => {
