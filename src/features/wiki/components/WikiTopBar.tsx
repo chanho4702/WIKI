@@ -13,6 +13,7 @@ import { NotificationBell } from "./NotificationBell";
 import { useReadOnly } from "../lib/readOnly";
 import { usePlatformFeatures } from "../lib/usePlatformFeatures";
 import { SkeletonLines } from "./WikiSkeleton";
+import { WikiBrandLogo } from "./WikiBrandLogo";
 
 // 도움말은 편집기 명령 목록을 참조한다. 닫힌 모달까지 미리 불러오면 읽기 화면에도
 // TipTap이 포함되므로, 실제로 도움말을 열 때만 같은 단일 원천을 가져온다.
@@ -108,7 +109,7 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create }: WikiTop
             </Button>
           ) : null}
           <Link to="/home" className="wiki-brand">
-            WIKI
+            <WikiBrandLogo />
           </Link>
         </>
       }

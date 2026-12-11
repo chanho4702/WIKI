@@ -50,7 +50,12 @@ describe("스켈레톤 로딩 — 셸·문서", () => {
 
     expect(await screen.findByText("불러오는 중")).toHaveAttribute("role", "status");
     // 상단바는 DS TopBar 그대로(높이·테두리가 셸과 같다), 본문에는 문서 자리
-    expect(screen.getByRole("banner")).toHaveTextContent("WIKI");
+    // 좌상단 로고는 셸과 같은 제품 워드마크(라이트·다크 두 판, 테마 CSS가 하나만 보인다)
+    const logos = within(screen.getByRole("banner")).getAllByRole("img", { name: "WorkPage" });
+    expect(logos.map((img) => img.className)).toEqual([
+      "wiki-brand-logo wiki-brand-logo-light",
+      "wiki-brand-logo wiki-brand-logo-dark",
+    ]);
     expect(document.querySelector(".wiki-content .page-view-skeleton")).not.toBeNull();
     expect(spinnerCount()).toBe(0);
   });

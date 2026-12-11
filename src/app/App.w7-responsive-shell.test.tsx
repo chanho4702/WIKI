@@ -115,3 +115,20 @@ describe("좁은 화면의 글로벌 탐색", () => {
     expect(screen.getByRole("main")).toHaveFocus();
   });
 });
+
+describe("상단바 제품 로고", () => {
+  it("좌상단 WorkPage 워드마크가 홈 링크이고, 다크 테마에서는 다크 판으로 바뀐다", async () => {
+    renderApp("/home");
+    // jsdom은 display:none을 모르므로 링크 이름에 두 판의 alt가 이어 붙는다(브라우저에서는 "WorkPage" 하나).
+    // 첫 프레임은 셸 스켈레톤(링크 없는 로고)이라 링크가 나타날 때까지 기다린다.
+    const home = await screen.findByRole("link", { name: /^WorkPage/ });
+    const banner = screen.getByRole("banner");
+    expect(banner).toContainElement(home);
+    expect(home).toHaveAttribute("href", "/home");
+    expect(within(home).getAllByRole("img", { name: "WorkPage" })).toHaveLength(2);
+    expect(banner).not.toHaveTextContent("WIKI");
+    // jsdom은 스타일시트를 적용하지 않으므로 테마 전환 규칙은 CSS 원문으로 고정한다
+    expect(appCss).toMatch(/\.wiki-brand-logo-dark\s*\{\s*display:\s*none;/);
+    expect(appCss).toMatch(/\[data-theme="dark"\] \.wiki-brand-logo-light\s*\{\s*display:\s*none;/);
+  });
+});

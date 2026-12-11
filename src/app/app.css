@@ -680,6 +680,22 @@ body {
   opacity: 0.85;
 }
 
+/* 제품 워드마크(WorkPage) — 라이트·다크 두 판 중 루트 테마에 맞는 하나만 보인다 */
+.wiki-brand-logo {
+  display: block;
+  width: auto;
+  height: 28px;
+}
+.wiki-brand-logo-dark {
+  display: none;
+}
+[data-theme="dark"] .wiki-brand-logo-light {
+  display: none;
+}
+[data-theme="dark"] .wiki-brand-logo-dark {
+  display: block;
+}
+
 /* W7 T6: 사이드바 별표 스페이스 섹션 — .space-flyout-*(W6 T3)과 동일한 시각 패턴을 재사용한다. */
 .wiki-sidebar-starred {
   display: flex;

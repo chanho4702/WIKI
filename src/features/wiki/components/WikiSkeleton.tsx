@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Skeleton, SkeletonAvatar, SkeletonListItem, SkeletonText, TopBar } from "@chanho/react";
 import { getSidebarPrefs } from "../lib/sidebarPrefs";
+import { WikiBrandLogo } from "./WikiBrandLogo";
 
 /**
  * 스켈레톤 로딩 — 스피너 대신 콘텐츠 자리를 미리 잡는다(레이아웃 점프 방지 + 무엇이 로드되는지
@@ -234,7 +235,9 @@ export function ShellSkeleton({ label }: { label: string }) {
         brand={
           <>
             <Skeleton width={32} height={32} radius="medium" aria-hidden="true" />
-            <span className="wiki-brand">WIKI</span>
+            <span className="wiki-brand">
+              <WikiBrandLogo />
+            </span>
           </>
         }
         searchTrailing={<Skeleton width={190} height={32} radius="full" aria-hidden="true" />}
