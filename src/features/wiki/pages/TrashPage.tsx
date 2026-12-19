@@ -6,6 +6,7 @@ import type { TrashItem, User } from "../store/types";
 import { emptyTrash, listTrash, listUsers, purgePage, restorePage } from "../store/wikiStore";
 import type { WikiOutletContext } from "../components/wikiContext";
 import { displayUserName } from "../lib/userName";
+import { useConfirm } from "../lib/useConfirm";
 import { contentPathIn } from "../lib/contentPath";
 import { TableSkeleton } from "../components/WikiSkeleton";
 
@@ -39,6 +40,7 @@ export function TrashPage() {
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [users, setUsers] = useState<User[]>([]);
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -92,7 +94,13 @@ export function TrashPage() {
 
   const handlePurge = async (item: TrashItem) => {
     // 되돌릴 수 없는 동작이라 확인을 한 번 받는다 — 목록의 X 연타로 문서가 사라지면 안 된다.
-    if (!window.confirm(`"${item.title}"을(를) 영구 삭제합니다. 되돌릴 수 없습니다.`)) return;
+    const ok = await ask({
+      title: `"${item.title}"을(를) 영구 삭제할까요?`,
+      description: "되돌릴 수 없습니다.",
+      confirmLabel: "영구 삭제",
+      danger: true,
+    });
+    if (!ok) return;
     setBusyId(item.id);
     try {
       await purgePage(item.id);
@@ -107,7 +115,13 @@ export function TrashPage() {
 
   const handleEmpty = async () => {
     if (!spaceId || items === null || items.length === 0) return;
-    if (!window.confirm(`휴지통의 ${items.length}개 항목을 영구 삭제합니다. 되돌릴 수 없습니다.`)) return;
+    const ok = await ask({
+      title: `휴지통의 ${items.length}개 항목을 영구 삭제할까요?`,
+      description: "되돌릴 수 없습니다.",
+      confirmLabel: "휴지통 비우기",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const purged = await emptyTrash(spaceId);
       await reload();
@@ -119,6 +133,7 @@ export function TrashPage() {
 
   return (
     <div className="trash-page">
+      {confirmDialog}
       <header className="trash-page-head">
         <div>
           <h1 className="trash-page-title">휴지통</h1>

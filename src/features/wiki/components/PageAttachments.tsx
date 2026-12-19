@@ -15,6 +15,7 @@ import { useReadOnly } from "../lib/readOnly";
 import { bodyReferencesAttachment, formatFileSize } from "../lib/attachmentLink";
 import { downloadAttachment } from "./AttachmentChip";
 import { SkeletonRegion } from "./WikiSkeleton";
+import { useConfirm } from "../lib/useConfirm";
 
 /**
  * 페이지 첨부파일(W21-3) — 컨플루언스의 첨부 탭에 해당한다.
@@ -27,6 +28,7 @@ import { SkeletonRegion } from "./WikiSkeleton";
 export function PageAttachments({ pageId, body }: { pageId: string; body: string }) {
   const readOnly = useReadOnly();
   const toast = useToast();
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [items, setItems] = useState<Attachment[] | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -103,10 +105,15 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
 
   const remove = async (attachment: Attachment) => {
     const referenced = bodyReferencesAttachment(body, attachment.id);
-    const warning = referenced
-      ? `"${attachment.filename}"은(는) 본문에서 사용 중입니다. 지우면 본문의 이미지·파일 칩이 깨집니다. 계속할까요?`
-      : `"${attachment.filename}"을(를) 삭제합니다.`;
-    if (!window.confirm(warning)) return;
+    const ok = await ask({
+      title: `"${attachment.filename}"을(를) 삭제할까요?`,
+      description: referenced
+        ? "본문에서 사용 중인 첨부입니다. 지우면 본문의 이미지·파일 칩이 깨집니다."
+        : undefined,
+      confirmLabel: "삭제",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteAttachment(attachment.id);
@@ -122,6 +129,7 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
 
   return (
     <section className="page-attachments" aria-label="첨부파일">
+      {confirmDialog}
       <div className="page-attachments-head">
         <h2 className="page-attachments-title">
           <Paperclip size={16} aria-hidden="true" />

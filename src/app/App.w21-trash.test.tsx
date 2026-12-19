@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { allPagesForTest, renderApp } from "./testUtils";
@@ -98,22 +98,39 @@ describe("W21-1 휴지통 — 화면", () => {
   it("영구 삭제는 확인을 받고 나서만 지운다", async () => {
     const user = userEvent.setup();
     await deletePage("pg2");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderApp("/spaces/sp1/trash");
 
     const row = await screen.findByRole("row", { name: /팀 규칙/ });
     await user.click(within(row).getByRole("button", { name: /영구 삭제/ }));
 
-    expect(confirm).toHaveBeenCalled();
+    // 브라우저 기본 confirm이 아니라 DS 확인 대화상자 — 취소하면 그대로 남는다
+    let dialog = await screen.findByRole("dialog", { name: '"팀 규칙"을(를) 영구 삭제할까요?' });
+    expect(dialog).toHaveTextContent("되돌릴 수 없습니다.");
+    await user.click(within(dialog).getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await listTrash("sp1")).toHaveLength(1);
 
-    confirm.mockReturnValue(true);
     await user.click(within(row).getByRole("button", { name: /영구 삭제/ }));
+    dialog = await screen.findByRole("dialog", { name: '"팀 규칙"을(를) 영구 삭제할까요?' });
+    await user.click(within(dialog).getByRole("button", { name: "영구 삭제" }));
 
     await waitFor(async () => {
       expect(await listTrash("sp1")).toHaveLength(0);
     });
-    confirm.mockRestore();
+  });
+
+  it("휴지통 비우기도 확인 대화상자로 묻는다", async () => {
+    const user = userEvent.setup();
+    await deletePage("pg2");
+    renderApp("/spaces/sp1/trash");
+
+    await user.click(await screen.findByRole("button", { name: "휴지통 비우기" }));
+    const dialog = await screen.findByRole("dialog", { name: "휴지통의 1개 항목을 영구 삭제할까요?" });
+    await user.click(within(dialog).getByRole("button", { name: "휴지통 비우기" }));
+
+    await waitFor(async () => {
+      expect(await listTrash("sp1")).toHaveLength(0);
+    });
   });
 
   it("휴지통이 비어 있으면 비우기 버튼을 내보내지 않는다", async () => {

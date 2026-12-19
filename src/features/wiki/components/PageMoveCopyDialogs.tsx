@@ -4,6 +4,7 @@ import { MoveImpactError } from "../store/types";
 import type { PageNode, Space } from "../store/types";
 import { copyPage, listChildren, listDescendants, listSpaces, movePage, searchPageTitles } from "../store/wikiStore";
 import { SkeletonRegion } from "./WikiSkeleton";
+import { useConfirm, type AskConfirm } from "../lib/useConfirm";
 
 /**
  * 문서 이동·복제 대화상자 — 트리 행 메뉴와 문서 보기의 "⋯" 메뉴(F-02)가 같은 것을 연다.
@@ -21,11 +22,13 @@ export interface MoveCopySubject {
 /**
  * 이동 실행 + W18 영향 확인 — 새 위치의 보기 제한이 새로 적용되면(MoveImpactError)
  * 어떤 제한이 적용되는지 보여주고 확인받은 뒤 confirmImpact로 재시도한다.
+ * 확인은 호출부의 DS 확인 대화상자(`useConfirm`)로 묻는다 — 브라우저 기본 confirm을 쓰지 않는다.
  * @returns 이동을 실행했으면 true, 사용자가 취소했으면 false
  */
 export async function moveWithImpactConfirm(
   id: string,
   target: Parameters<typeof movePage>[1],
+  ask: AskConfirm,
 ): Promise<boolean> {
   try {
     await movePage(id, target);
@@ -33,9 +36,11 @@ export async function moveWithImpactConfirm(
   } catch (error) {
     if (!(error instanceof MoveImpactError)) throw error;
     const titles = error.newlyRestrictedBy.map((i) => `"${i.pageTitle}"`).join(", ");
-    const ok = window.confirm(
-      `이동하면 상위 ${titles}의 보기 제한이 새로 적용되어 접근 범위가 좁아질 수 있습니다. 계속할까요?`,
-    );
+    const ok = await ask({
+      title: "보기 제한이 새로 적용됩니다",
+      description: `이동하면 상위 ${titles}의 보기 제한이 새로 적용되어 접근 범위가 좁아질 수 있습니다. 계속할까요?`,
+      confirmLabel: "이동",
+    });
     if (!ok) return false;
     await movePage(id, { ...target, confirmImpact: true });
     return true;
@@ -238,6 +243,7 @@ export interface MovePageDialogProps {
  */
 export function MovePageDialog({ page, spaceId, spaces, excludeIds, onClose, onMoved }: MovePageDialogProps) {
   const toast = useToast();
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [moving, setMoving] = useState(false);
   const [targetSpaceId, setTargetSpaceId] = useState(spaceId);
   const [parentId, setParentId] = useState<string | null>(null);
@@ -321,10 +327,11 @@ export function MovePageDialog({ page, spaceId, spaces, excludeIds, onClose, onM
     if (!page) return;
     setMoving(true);
     try {
-      const moved = await moveWithImpactConfirm(page.id, {
-        parentId,
-        ...(targetSpaceId !== spaceId ? { spaceId: targetSpaceId, children } : {}),
-      });
+      const moved = await moveWithImpactConfirm(
+        page.id,
+        { parentId, ...(targetSpaceId !== spaceId ? { spaceId: targetSpaceId, children } : {}) },
+        ask,
+      );
       if (!moved) return; // 사용자가 영향 확인에서 취소 — 대화상자는 열어 둔다
       onClose();
       toast({ title: "페이지를 이동했습니다", appearance: "success" });
@@ -341,61 +348,65 @@ export function MovePageDialog({ page, spaceId, spaces, excludeIds, onClose, onM
   };
 
   return (
-    <ConfirmDialog
-      open={page !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      title="페이지 이동"
-      description={page ? `"${page.title}"을(를) 어디로 옮길까요?` : undefined}
-      confirmLabel="이동"
-      cancelLabel="취소"
-      loading={moving}
-      onConfirm={() => void confirm()}
-    >
-      {page ? (
-        <div className="page-tree-move-form">
-          {spaceOptions.length > 1 ? (
-            <Select
-              label="대상 스페이스"
-              options={spaceSelectOptions(spaceOptions, spaceId)}
-              value={targetSpaceId}
-              onValueChange={changeSpace}
-              searchable={spaceOptions.length > 7}
-              searchPlaceholder="스페이스 이름으로 찾기"
-            />
-          ) : null}
-          {candidates === null ? (
-            <SkeletonRegion label="대상 위치를 불러오는 중…"><Skeleton height={36} radius="medium" /></SkeletonRegion>
-          ) : (
-            <Select
-              label="대상 위치"
-              options={[
-                { value: TOP, label: "(맨 위)" },
-                ...options(page).map((c) => ({ value: c.id, label: c.title })),
-              ]}
-              value={parentId ?? TOP}
-              onValueChange={(next) => setParentId(next === TOP ? null : next)}
-              // 지금 부모는 최상위 후보에 없을 수 있다(하위 문서) — 그대로 두면 제자리라 "(현재 위치)"로 보인다
-              placeholder="(현재 위치)"
-              searchable
-              searchPlaceholder="문서 제목으로 찾기"
-            />
-          )}
-          {/* 자식 유무는 서버가 준 childCount로 판단한다 — 지연 트리에서는 아직 안 펼친
-            * 가지의 자식이 로드돼 있지 않아, 로드된 목록으로 세면 선택지가 통째로 사라진다. */}
-          {targetSpaceId !== spaceId && page.childCount > 0 ? (
-            <RadioGroup
-              aria-label="하위 항목 처리"
-              value={children}
-              onValueChange={(v: string) => setChildren(v as "with" | "promote")}
-            >
-              <Radio value="with" label="하위 항목도 함께 이동" />
-              <Radio value="promote" label="하위 항목은 현재 위치에 남기기 (한 단계 위로)" />
-            </RadioGroup>
-          ) : null}
-        </div>
-      ) : null}
-    </ConfirmDialog>
+    <>
+      <ConfirmDialog
+        open={page !== null}
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        title="페이지 이동"
+        description={page ? `"${page.title}"을(를) 어디로 옮길까요?` : undefined}
+        confirmLabel="이동"
+        cancelLabel="취소"
+        loading={moving}
+        onConfirm={() => void confirm()}
+      >
+        {page ? (
+          <div className="page-tree-move-form">
+            {spaceOptions.length > 1 ? (
+              <Select
+                label="대상 스페이스"
+                options={spaceSelectOptions(spaceOptions, spaceId)}
+                value={targetSpaceId}
+                onValueChange={changeSpace}
+                searchable={spaceOptions.length > 7}
+                searchPlaceholder="스페이스 이름으로 찾기"
+              />
+            ) : null}
+            {candidates === null ? (
+              <SkeletonRegion label="대상 위치를 불러오는 중…"><Skeleton height={36} radius="medium" /></SkeletonRegion>
+            ) : (
+              <Select
+                label="대상 위치"
+                options={[
+                  { value: TOP, label: "(맨 위)" },
+                  ...options(page).map((c) => ({ value: c.id, label: c.title })),
+                ]}
+                value={parentId ?? TOP}
+                onValueChange={(next) => setParentId(next === TOP ? null : next)}
+                // 지금 부모는 최상위 후보에 없을 수 있다(하위 문서) — 그대로 두면 제자리라 "(현재 위치)"로 보인다
+                placeholder="(현재 위치)"
+                searchable
+                searchPlaceholder="문서 제목으로 찾기"
+              />
+            )}
+            {/* 자식 유무는 서버가 준 childCount로 판단한다 — 지연 트리에서는 아직 안 펼친
+              * 가지의 자식이 로드돼 있지 않아, 로드된 목록으로 세면 선택지가 통째로 사라진다. */}
+            {targetSpaceId !== spaceId && page.childCount > 0 ? (
+              <RadioGroup
+                aria-label="하위 항목 처리"
+                value={children}
+                onValueChange={(v: string) => setChildren(v as "with" | "promote")}
+              >
+                <Radio value="with" label="하위 항목도 함께 이동" />
+                <Radio value="promote" label="하위 항목은 현재 위치에 남기기 (한 단계 위로)" />
+              </RadioGroup>
+            ) : null}
+          </div>
+        ) : null}
+      </ConfirmDialog>
+      {/* 영향 확인은 이동 대화상자 위에 겹쳐 뜬다 */}
+      {confirmDialog}
+    </>
   );
 }

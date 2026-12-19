@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 import type { PageNode, PageType, Space } from "../store/types";
 import { updatePage } from "../store/wikiStore";
 import { CopyPageDialog, MovePageDialog, moveWithImpactConfirm } from "./PageMoveCopyDialogs";
+import { useConfirm } from "../lib/useConfirm";
 import {
   descendantIdsOf,
   dropModeFor,
@@ -148,6 +149,7 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
   const suppressNavRef = useRef(false);
   const navigate = useNavigate();
   const toast = useToast();
+  const { ask, dialog: confirmDialog } = useConfirm();
   const roots = buildTree(pages);
   // 검색 필터 중에는 부분 트리라 위치 계산이 모호하므로 드래그를 끈다 (스펙 4.1)
   const dragEnabled = onMoved !== undefined;
@@ -195,7 +197,7 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
     const drop = resolveDrop(dropNodes(), String(active.id), intent.overId, intent.mode);
     if (!drop) return;
     try {
-      if (!(await moveWithImpactConfirm(String(active.id), drop))) return; // 사용자가 취소
+      if (!(await moveWithImpactConfirm(String(active.id), drop, ask))) return; // 사용자가 취소
     } catch (error) {
       toast({
         title: "페이지 이동 실패",
@@ -487,6 +489,8 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
         onClose={() => setMoveTarget(null)}
         onMoved={() => onMoved?.()}
       />
+      {/* 끌어 옮기기의 보기 제한 영향 확인(W18) */}
+      {confirmDialog}
     </nav>
   );
 }
