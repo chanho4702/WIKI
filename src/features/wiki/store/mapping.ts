@@ -53,6 +53,8 @@ interface SpaceDto {
   ownerId?: number | string | null;
   /** V41 — 구버전 백엔드 응답에는 없다(빈 배열로 접는다). */
   labels?: string[] | null;
+  /** 2026-12 WIKI-4 — 구버전 응답에는 없다(빈 문자열로 접고 화면이 "-"로 보인다). */
+  createdAt?: string | null;
 }
 export function mapSpace(dto: SpaceDto): Space {
   return {
@@ -62,10 +64,7 @@ export function mapSpace(dto: SpaceDto): Space {
     description: dto.description ?? undefined,
     ownerId: dto.ownerId === null || dto.ownerId === undefined ? null : String(dto.ownerId),
     labels: dto.labels ?? [],
-    // 백엔드 SpaceResponse엔 createdAt이 없다 → 빈 문자열. ⚠️ 백엔드 모드에서 화면이 이 값을
-    // new Date("")로 포맷하면 "Invalid Date"가 노출된다 — 디렉토리 생성일 "-" 폴백은 후속 화면 배선 필요
-    // (설계 §7 backend-mode 알려진 한계). 목업 모드는 실제 createdAt이 있어 무관.
-    createdAt: "",
+    createdAt: dto.createdAt ?? "",
   };
 }
 
@@ -89,6 +88,16 @@ export interface PageDto {
   importedSourceUrl?: string | null;
   /** 내가 고칠 수 있는가 — 단건 GET에서만 채운다. 그 밖에는 null(모름). */
   canEdit?: boolean | null;
+  /** 2026-12 WIKI-4 메타 — 구버전 응답에는 없다(빈 문자열로 접는다). */
+  createdBy?: number | null;
+  updatedBy?: number | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+/** 숫자 사용자 id → 프론트 string id. 없으면(구버전 응답·시스템 작성) 빈 문자열 — 화면이 폴백한다. */
+function optionalUserId(n: number | null | undefined): string {
+  return n === null || n === undefined ? "" : toClientId(n);
 }
 
 /**
@@ -102,11 +111,6 @@ function toDateOnly(iso: string | null | undefined): string | null {
   return iso.slice(0, 10);
 }
 export function mapPage(dto: PageDto): Page {
-  // 백엔드 PageResponse엔 시각/작성자가 없다 → 빈 문자열. ⚠️ 백엔드 모드에서 PageView 메타의
-  // "N이 수정"(작성자)·수정일(new Date("")→"Invalid Date")과 RestoreVersionDialog의 no-op 판정
-  // (restored.updatedAt === page.updatedAt, 둘 다 "" → 항상 "변경 없음")이 어긋난다 — 화면 폴백 배선은
-  // 후속(설계 §7 backend-mode 알려진 한계). 목업 모드는 실제 값이 있어 무관.
-  const now = "";
   return {
     id: toClientId(dto.id),
     spaceId: toClientId(dto.spaceId),
@@ -121,7 +125,11 @@ export function mapPage(dto: PageDto): Page {
     icon: dto.icon ?? null,
     views: dto.views,
     position: dto.position ?? 0,
-    createdBy: "", updatedBy: "", createdAt: now, updatedAt: now,
+    // 구버전 서버는 메타를 안 보낸다 → 빈 문자열. 화면은 빈 값을 "-"/작성자 생략으로 방어한다.
+    createdBy: optionalUserId(dto.createdBy),
+    updatedBy: optionalUserId(dto.updatedBy),
+    createdAt: dto.createdAt ?? "",
+    updatedAt: dto.updatedAt ?? "",
     archivedAt: dto.archivedAt ?? null,
     ownerId: dto.ownerId === null || dto.ownerId === undefined ? null : String(dto.ownerId),
     verifiedAt: dto.verifiedAt ?? null,

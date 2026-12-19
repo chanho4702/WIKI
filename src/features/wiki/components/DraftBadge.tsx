@@ -3,7 +3,7 @@ import { Lozenge } from "@chanho/react";
 import { getCurrentUser } from "../store/wikiStore";
 
 export interface DraftBadgeProps {
-  /** 초안 작성자 id */
+  /** 초안 작성자 id — 모르면 빈 문자열 */
   createdBy: string;
   className?: string;
 }
@@ -27,7 +27,8 @@ export function DraftBadge({ createdBy, className }: DraftBadgeProps) {
       active = false;
     };
   }, []);
-  const own = meId === null || meId === createdBy;
+  // 작성자를 모르면(createdBy를 안 주는 구버전 서버) 판정할 수 없다 — 기본 문구(본인)로 둔다.
+  const own = meId === null || createdBy === "" || meId === createdBy;
   return (
     <Lozenge appearance="info" className={className}>
       {own ? "초안 — 나만 보임" : "초안 — 작성자·관리자만 보임"}

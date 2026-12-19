@@ -42,9 +42,9 @@ export function RestoreVersionDialog({
     try {
       const note = changeNote.trim();
       const restored = await restoreVersion(page.id, version.id, note === "" ? undefined : note);
-      // no-op 판정(목업): 반환 Page의 updatedAt이 복원 전과 같으면 버전을 안 쌓았다.
-      // 백엔드 모드는 updatedAt이 빈 문자열이라(설계 §9) 이 판정을 건너뛰어야 오작동 안 함 —
-      // 백엔드 restore는 항상 새 버전을 만드므로 "복원했습니다"가 맞다.
+      // no-op 판정: 반환 Page의 updatedAt이 복원 전과 같으면 버전을 안 쌓았다(두 모드 공통 —
+      // 백엔드는 2026-12 WIKI-4부터 PageResponse.updatedAt을 준다). 그 필드가 없는 구버전 서버는
+      // updatedAt이 빈 문자열이라 판정을 건너뛴다 — 그 서버의 restore는 항상 새 버전을 만든다.
       if (page.updatedAt !== "" && restored.updatedAt === page.updatedAt) {
         toast({ title: "현재 내용과 동일합니다 — 변경 없음", appearance: "info" });
       } else {

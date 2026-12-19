@@ -36,7 +36,7 @@ describe("W8 백엔드 모드 정합화", () => {
   });
 
   it("페이지 수정 시각/작성자가 비어 있어도(백엔드 모드) 'Invalid Date' 없이 메타를 숨긴다", async () => {
-    // 백엔드 PageResponse엔 updatedAt/updatedBy가 없어 어댑터가 ""로 채운다 — 그 형태를 목업에 주입.
+    // 메타를 안 주는 구버전 서버는 어댑터가 updatedAt/updatedBy를 ""로 채운다 — 그 형태를 목업에 주입.
     const data = createSeedData();
     const pg = data.pages.find((p) => p.id === "pg1")!;
     pg.updatedAt = "";
