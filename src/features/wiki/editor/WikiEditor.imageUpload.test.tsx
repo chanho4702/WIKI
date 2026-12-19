@@ -252,10 +252,33 @@ describe("WikiEditor 이미지 업로드", () => {
     });
     await waitFor(() => expect(ref.current!.getMarkdown()).toContain("/attachments/14/inline"));
 
-    await ref.current!.finalizePendingUploads();
+    await expect(ref.current!.finalizePendingUploads()).resolves.toEqual({ confirmFailed: false });
 
     expect(store.confirmAttachments).toHaveBeenCalledWith("2", ["14"]);
     expect(store.deleteAttachment).not.toHaveBeenCalledWith("14");
+  });
+
+  it("첨부 확정 요청이 실패하면 던지지 않고 confirmFailed로 알린다(저장은 이미 끝났다 — WIKI-4)", async () => {
+    store.uploadAttachment.mockResolvedValue({
+      id: "15",
+      pageId: "2",
+      filename: "kept.png",
+      contentType: "image/png",
+      sizeBytes: 3,
+    });
+    store.confirmAttachments.mockRejectedValue(new Error("첨부 서비스를 사용할 수 없습니다"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ref = createRef<WikiEditorHandle>();
+    const { container } = render(<WikiEditor ref={ref} initialMarkdown="본문" spaceId="sp1" pageId="2" />);
+    const input = container.querySelector("input[type='file']") as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["png"], "kept.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(ref.current!.getMarkdown()).toContain("/attachments/15/inline"));
+
+    await expect(ref.current!.finalizePendingUploads()).resolves.toEqual({ confirmFailed: true });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("저장 전 제거한 이미지와 취소한 이미지 업로드를 정리한다", async () => {

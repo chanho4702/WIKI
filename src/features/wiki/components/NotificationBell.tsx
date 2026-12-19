@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Badge, Button, EmptyState } from "@chanho/react";
+import { Badge, Button, EmptyState, useToast } from "@chanho/react";
 import { Bell, BellRing } from "lucide-react";
 import type { User } from "../store/types";
 import { NOTIFICATION_TYPE_META as TYPE_META } from "./notificationMeta";
@@ -8,6 +8,7 @@ import { listUsers, markNotificationsRead } from "../store/wikiStore";
 import { useNotificationFeed } from "../lib/useNotificationFeed";
 import { relativeTime } from "../lib/relativeTime";
 import { useDismissablePopover } from "../lib/useDismissablePopover";
+import { errorMessage } from "../lib/useLoad";
 
 /**
  * TopBar 알림 벨 — 미읽음 배지 + 클릭 시 알림함 팝오버.
@@ -23,6 +24,7 @@ export function NotificationBell() {
   const [users, setUsers] = useState<User[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const toast = useToast();
 
   useEffect(() => {
     if (!open) return;
@@ -36,8 +38,15 @@ export function NotificationBell() {
   const actorName = (id: string) => users.find((u) => u.id === id)?.name ?? `사용자 #${id}`;
   const unread = list?.unreadCount ?? 0;
 
+  // 읽음 처리가 실패하면 배지가 줄지 않는다 — 말없이 두면 "눌렀는데 안 읽힌" 상태로 보인다
+  const markRead = (ids?: string[]) => {
+    void markNotificationsRead(ids).then(reload, (e: unknown) => {
+      toast({ title: "알림을 읽음으로 표시하지 못했습니다", description: errorMessage(e), appearance: "danger" });
+    });
+  };
+
   const openItem = (id: string, spaceId: string, pageId: string) => {
-    void markNotificationsRead([id]).then(reload);
+    markRead([id]);
     setOpen(false);
     if (spaceId) navigate(`/spaces/${spaceId}/pages/${pageId}`);
   };
@@ -71,7 +80,7 @@ export function NotificationBell() {
               <button
                 type="button"
                 className="notification-read-all"
-                onClick={() => void markNotificationsRead().then(reload)}
+                onClick={() => markRead()}
               >
                 모두 읽음
               </button>

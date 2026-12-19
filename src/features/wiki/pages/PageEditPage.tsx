@@ -21,6 +21,8 @@ import { EditConflictPanel, type EditConflictVariant } from "../components/EditC
 import { DraftBadge } from "../components/DraftBadge";
 import { PageConflictError, type Page, type User } from "../store/types";
 import { EditorSkeleton } from "../components/WikiSkeleton";
+import { LoadErrorState } from "../components/LoadErrorState";
+import { errorMessage } from "../lib/useLoad";
 import { TruncatedText } from "../components/TruncatedText";
 import { CollaborationStatus } from "../editor/components/CollaborationStatus";
 import {
@@ -81,10 +83,23 @@ export function PageEditPage() {
     (isEdit ? null : (searchParams.get("title") ?? "")));
   const [initialBody, setInitialBody] = useState<string | null>(isEdit ? null : "");
   const [notFound, setNotFound] = useState(false);
-  // 멘션(@) 자동완성 후보 — org 사용자 디렉터리. 실패해도 편집을 막지 않는다(listUsers가 빈 목록 폴백).
+  // 로드 실패(403 페이지 제한·503 등) — 끝없는 스켈레톤으로 두지 않고 사유와 다시 시도를 보인다(WIKI-4)
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // 멘션(@) 자동완성 후보 — org 사용자 디렉터리. 실패해도 편집을 막지 않는다(후보 없이 편집).
   const [users, setUsers] = useState<User[]>([]);
   useEffect(() => {
-    void listUsers().then(setUsers);
+    let cancelled = false;
+    void listUsers()
+      .then((rows) => {
+        if (!cancelled) setUsers(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setUsers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   // 수정 모드에서 로드한 페이지의 실제 spaceId (URL 불일치 가드용)
   const [pageSpaceId, setPageSpaceId] = useState<string | null>(null);
@@ -244,6 +259,7 @@ export function PageEditPage() {
     setInitialTitle(null);
     setInitialBody(null);
     setNotFound(false);
+    setLoadError(null);
     setBaseVersion(null);
     setConflict(null);
     setConflictComparisonOpen(false);
@@ -266,11 +282,13 @@ export function PageEditPage() {
         setDraftAuthor(page.createdBy);
         setIcon(page.icon ?? null);
       }
+    }, (e: unknown) => {
+      if (!cancelled) setLoadError(errorMessage(e));
     });
     return () => {
       cancelled = true;
     };
-  }, [isEdit, pageId]);
+  }, [isEdit, pageId, loadAttempt]);
 
   // 같은 create 라우트 안에서 ?title=만 바뀌는 네비게이션(미리보기의 빨간 링크 클릭)도 프리필 반영
   useEffect(() => {
@@ -289,6 +307,15 @@ export function PageEditPage() {
   }
   if (notFound) {
     return <p>페이지를 찾을 수 없습니다</p>;
+  }
+  if (loadError !== null) {
+    return (
+      <LoadErrorState
+        title="페이지를 불러오지 못했습니다"
+        message={loadError}
+        onRetry={() => setLoadAttempt((n) => n + 1)}
+      />
+    );
   }
   if (initialBody === null) {
     return (
@@ -363,7 +390,15 @@ export function PageEditPage() {
           return;
         }
         setBaseVersion(saved.version);
-        await editorRef.current?.finalizePendingUploads();
+        const uploads = await editorRef.current?.finalizePendingUploads();
+        if (uploads?.confirmFailed) {
+          // 저장은 끝났다 — 실패로 되돌리지 않되 조용히 넘기지도 않는다(첨부가 잠시 안 보일 수 있다)
+          toast({
+            title: "첨부 파일 확정에 실패했습니다",
+            description: "페이지는 저장됐습니다. 첨부는 서버가 본문을 근거로 다시 확정합니다.",
+            appearance: "danger",
+          });
+        }
         // 초안은 "저장"만으로 공개되지 않는다 — 이 버튼이 곧 게시다(라벨도 "게시").
         // 저장을 먼저 하는 이유: 게시 후 저장이 실패하면 빈 문서가 공개된 채 남는다.
         if (isDraft) await publishPage(saved.id);

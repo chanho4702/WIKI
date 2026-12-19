@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
 import { EmptyState, Skeleton } from "@chanho/react";
 import { FileText, Folder, Tag } from "lucide-react";
-import type { LabelCount, Page } from "../store/types";
 import { listPagesWithLabel, listSpaceLabels } from "../store/wikiStore";
 import type { WikiOutletContext } from "../components/wikiContext";
 import { contentPathIn } from "../lib/contentPath";
 import { ListSkeleton, SkeletonRegion } from "../components/WikiSkeleton";
+import { LoadErrorState } from "../components/LoadErrorState";
+import { useLoad } from "../lib/useLoad";
 
 /**
  * 라벨 탐색 (`/spaces/:spaceId/labels`, `/spaces/:spaceId/labels/:name`).
@@ -15,21 +15,11 @@ import { ListSkeleton, SkeletonRegion } from "../components/WikiSkeleton";
 export function LabelsPage() {
   const { spaceId, name } = useParams();
   const { space } = useOutletContext<WikiOutletContext>();
-  const [labels, setLabels] = useState<LabelCount[] | null>(null);
-  const [pages, setPages] = useState<Page[] | null>(null);
-
-  useEffect(() => {
-    if (!spaceId) return;
-    void listSpaceLabels(spaceId).then(setLabels);
-  }, [spaceId]);
-
-  useEffect(() => {
-    if (!spaceId || !name) {
-      setPages(null);
-      return;
-    }
-    void listPagesWithLabel(spaceId, name).then(setPages);
-  }, [spaceId, name]);
+  // 라벨을 바꿔 누르는 사이 늦게 온 이전 라벨의 결과가 새 목록을 덮지 않게 — useLoad가 버린다
+  const labelsLoad = useLoad(spaceId ? () => listSpaceLabels(spaceId) : null, [spaceId]);
+  const pagesLoad = useLoad(spaceId && name ? () => listPagesWithLabel(spaceId, name) : null, [spaceId, name]);
+  const labels = labelsLoad.data;
+  const pages = pagesLoad.data;
 
   return (
     <div className="labels-page">
@@ -38,7 +28,9 @@ export function LabelsPage() {
         <p className="labels-page-desc">{space.name}에서 사용 중인 라벨입니다.</p>
       </header>
 
-      {labels === null ? (
+      {labelsLoad.error !== null ? (
+        <LoadErrorState title="라벨을 불러오지 못했습니다" message={labelsLoad.error} onRetry={labelsLoad.retry} />
+      ) : labels === undefined ? (
         <SkeletonRegion label="라벨 로딩 중" as="ul" className="labels-cloud">
           {[72, 96, 64, 88, 56, 80].map((width, i) => (
             <li key={i}>
@@ -72,7 +64,9 @@ export function LabelsPage() {
       {name ? (
         <section aria-label={`${name} 라벨이 붙은 문서`}>
           <h2 className="labels-page-subtitle">{name}</h2>
-          {pages === null ? (
+          {pagesLoad.error !== null ? (
+            <LoadErrorState title="문서를 불러오지 못했습니다" message={pagesLoad.error} onRetry={pagesLoad.retry} />
+          ) : pages === undefined ? (
             <ListSkeleton label="문서 로딩 중" rows={4} media="icon" lines={1} className="labels-results" />
           ) : pages.length === 0 ? (
             <EmptyState title="이 라벨이 붙은 문서가 없습니다" />

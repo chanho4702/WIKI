@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import { ToastProvider } from "@chanho/react";
 import { NotificationBell } from "./NotificationBell";
+import * as store from "../store/wikiStore";
 import { __resetForTest, listNotifications } from "../store/wikiStore";
 import { createSeedData } from "../../../mock/seed";
 
@@ -10,6 +12,7 @@ beforeEach(() => {
   localStorage.clear();
   __resetForTest();
 });
+afterEach(() => vi.restoreAllMocks());
 
 function seedNotification() {
   const data = createSeedData();
@@ -24,9 +27,11 @@ function seedNotification() {
 
 function renderBell() {
   return render(
-    <MemoryRouter>
-      <NotificationBell />
-    </MemoryRouter>,
+    <ToastProvider>
+      <MemoryRouter>
+        <NotificationBell />
+      </MemoryRouter>
+    </ToastProvider>,
   );
 }
 
@@ -61,5 +66,33 @@ describe("NotificationBell — 알림함", () => {
     renderBell();
     await user.click(await screen.findByRole("button", { name: "알림" }));
     expect(await screen.findByText(/멘션되거나 내 페이지가 업데이트되면/)).toBeInTheDocument();
+  });
+
+  it("모두 읽음이 실패하면 사유를 토스트로 알리고 배지를 그대로 둔다", async () => {
+    seedNotification();
+    vi.spyOn(store, "markNotificationsRead").mockRejectedValue(new Error("알림 서비스를 사용할 수 없습니다"));
+    const user = userEvent.setup();
+    renderBell();
+
+    await user.click(await screen.findByRole("button", { name: "알림 1개 안 읽음" }));
+    await user.click(await screen.findByRole("button", { name: "모두 읽음" }));
+
+    expect(await screen.findByText("알림을 읽음으로 표시하지 못했습니다")).toBeInTheDocument();
+    expect(screen.getByText("알림 서비스를 사용할 수 없습니다")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "알림 1개 안 읽음" })).toBeInTheDocument();
+  });
+
+  it("항목을 눌러 읽음 처리가 실패해도 이동은 하고 실패를 알린다", async () => {
+    seedNotification();
+    vi.spyOn(store, "markNotificationsRead").mockRejectedValue(new Error("권한이 없습니다."));
+    const user = userEvent.setup();
+    renderBell();
+
+    await user.click(await screen.findByRole("button", { name: "알림 1개 안 읽음" }));
+    const popover = await screen.findByRole("dialog", { name: "알림함" });
+    await user.click(await within(popover).findByRole("button", { name: /시작하기/ }));
+
+    expect(await screen.findByText("알림을 읽음으로 표시하지 못했습니다")).toBeInTheDocument();
+    expect(screen.getByText("권한이 없습니다.")).toBeInTheDocument();
   });
 });

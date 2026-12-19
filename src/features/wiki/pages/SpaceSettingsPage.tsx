@@ -143,7 +143,8 @@ export function SpaceSettingsPage() {
   useEffect(() => {
     void reloadGrants();
     // 목록은 권한 표의 이름 풀이에도 쓰인다 — 검색 결과와 별개로 유지한다
-    void listUsers().then(setUsers);
+    // 실패하면 이름이 `사용자 #id`로 보일 뿐 권한 표는 그대로다(선택지는 searchUsers가 읽고 그 실패는 따로 보인다)
+    void listUsers().then(setUsers, () => setUsers([]));
     // 팀 선택지는 장애를 빈 목록으로 삼키지 않는다(W-18) — "팀 없음"과 "팀을 못 읽음"은 다르다
     setTeamError(null);
     void listTeams().then(setTeams, (e: unknown) => {

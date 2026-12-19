@@ -31,7 +31,10 @@ export function SpaceAuditAdminPage() {
     void listSpaceDeletions()
       .then((rows) => { if (!cancelled) setEntries(rows); })
       .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : "기록을 불러오지 못했습니다"); });
-    void listUsers().then((rows) => { if (!cancelled) setUsers(rows); });
+    // 이름은 부가 정보 — 디렉터리를 못 읽으면 `사용자 #id`로 보이고 기록은 그대로 보인다
+    void listUsers()
+      .then((rows) => { if (!cancelled) setUsers(rows); })
+      .catch(() => { if (!cancelled) setUsers([]); });
     return () => { cancelled = true; };
   }, []);
 

@@ -42,8 +42,21 @@ export function ArchivePage() {
 
   useEffect(() => {
     void reload();
-    void listUsers().then(setUsers);
   }, [reload]);
+  // 이름은 부가 정보 — 디렉터리를 못 읽으면 `사용자 #id`로 보이고 목록은 그대로 쓴다
+  useEffect(() => {
+    let cancelled = false;
+    void listUsers()
+      .then((rows) => {
+        if (!cancelled) setUsers(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setUsers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleUnarchive = async (item: TrashItem) => {
     setBusyId(item.id);

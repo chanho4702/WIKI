@@ -14,6 +14,8 @@ import { TruncatedText } from "../components/TruncatedText";
 import { useReadOnly } from "../lib/readOnly";
 import { PageSkeleton } from "../components/WikiSkeleton";
 import { SpaceTile } from "../components/SpaceTile";
+import { LoadErrorState } from "../components/LoadErrorState";
+import { useLoad } from "../lib/useLoad";
 
 /** 최근 업데이트 목록에 보여줄 최대 개수 — 캡처(특정 스페이스 페이지.png)의 5건 + "더 보기" 없이 고정. */
 const RECENT_LIMIT = 8;
@@ -83,30 +85,11 @@ export function SpaceIndexPage() {
    * 개요는 **최상위 목록 + 최근 업데이트**만 읽는다(2026-08-29).
    * 전에는 전 페이지를 받아 계층을 펼치고 최근 항목을 직접 정렬했는데, 그게 이 화면의 규모 상한이었다.
    */
-  const [roots, setRoots] = useState<PageNode[] | null>(null);
-  const [recent, setRecent] = useState<PageNode[]>([]);
-  useEffect(() => {
-    if (!space) return;
-    let cancelled = false;
-    setRoots(null);
-    void listChildren(space.id, null)
-      .then((found) => {
-        if (!cancelled) setRoots(found);
-      })
-      .catch(() => {
-        if (!cancelled) setRoots([]);
-      });
-    void listRecentlyUpdated(space.id, RECENT_LIMIT)
-      .then((found) => {
-        if (!cancelled) setRecent(found);
-      })
-      .catch(() => {
-        if (!cancelled) setRecent([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [space]);
+  // 실패를 빈 목록으로 삼키면 "아직 페이지가 없습니다"·"첫 페이지 만들기"로 둔갑한다 — 에러로 보인다(WIKI-4)
+  const rootsLoad = useLoad(space ? () => listChildren(space.id, null) : null, [space]);
+  const recentLoad = useLoad(space ? () => listRecentlyUpdated(space.id, RECENT_LIMIT) : null, [space]);
+  const roots = rootsLoad.data;
+  const recent = recentLoad.data ?? [];
   const [users, setUsers] = useState<User[]>([]);
   const { createContent, createFromTemplate } = useCreateContent(spaceId ?? null, reloadPages);
   const readOnly = useReadOnly();
@@ -117,7 +100,7 @@ export function SpaceIndexPage() {
     void listUsers().then(setUsers).catch(() => setUsers([]));
   }, [readOnly]);
 
-  if (roots === null) {
+  if (roots === undefined && rootsLoad.error === null) {
     return (
       <div className="space-overview">
         <PageSkeleton label="스페이스 로딩 중" paragraphs={[4]} />
@@ -160,6 +143,19 @@ export function SpaceIndexPage() {
       )}
     </header>
   );
+
+  if (rootsLoad.error !== null || roots === undefined) {
+    return (
+      <div className="space-overview">
+        {header}
+        <LoadErrorState
+          title="스페이스 콘텐츠를 불러오지 못했습니다"
+          message={rootsLoad.error ?? ""}
+          onRetry={rootsLoad.retry}
+        />
+      </div>
+    );
+  }
 
   if (roots.length === 0) {
     return (
@@ -207,6 +203,13 @@ export function SpaceIndexPage() {
           <ChevronRight size={16} aria-hidden="true" />
           최근 업데이트
         </h2>
+        {recentLoad.error !== null ? (
+          <LoadErrorState
+            title="최근 업데이트를 불러오지 못했습니다"
+            message={recentLoad.error}
+            onRetry={recentLoad.retry}
+          />
+        ) : null}
         <ul className="space-overview-recent">
           {recent.map((page) => {
             // 작성자 이름을 못 찾으면 `사용자 #{id}` 폴백(백엔드 모드에서 users가 비는 경우) — 설계 §9

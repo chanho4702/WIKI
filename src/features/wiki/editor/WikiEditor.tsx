@@ -73,10 +73,18 @@ export interface WikiEditorHandle {
   getMarkdown(): string;
   /** 본문이 한 번이라도 변경됐는지 — false면 호출부가 원문을 그대로 저장한다 */
   isDirty(): boolean;
-  /** 저장된 본문에서 제거된 신규 업로드를 삭제하고, 나머지를 저장 완료로 확정한다. */
-  finalizePendingUploads(): Promise<void>;
+  /**
+   * 저장된 본문에서 제거된 신규 업로드를 삭제하고, 나머지를 저장 완료로 확정한다.
+   * 확정 요청 실패는 던지지 않고 결과로 돌려준다 — 페이지 저장은 이미 끝났고, 알림은 호출부(토스트)가 한다.
+   */
+  finalizePendingUploads(): Promise<FinalizeUploadsResult>;
   /** 저장하지 않고 나갈 때 이 편집 세션에서 올린 객체를 정리한다. */
   discardPendingUploads(): Promise<void>;
+}
+
+export interface FinalizeUploadsResult {
+  /** 첨부 확정 요청이 실패했는가 — 서버 reconciliation이 본문을 근거로 나중에 확정한다 */
+  confirmFailed: boolean;
 }
 
 export interface WikiEditorProps {
@@ -323,17 +331,22 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           .filter(([, url]) => !markdown.includes(url))
           .map(([id]) => id);
         pendingUploadsRef.current.clear();
-        const confirmation = pageId && retained.length
-          ? confirmAttachments(pageId, retained).catch((error) => {
-              // 페이지 저장은 이미 성공했다. 여기서 저장 실패로 되돌리면 다음 저장이 version conflict가
-              // 되므로, 서버 reconciliation이 본문을 근거로 확정하도록 넘긴다.
-              console.warn("첨부 확정 요청 실패 — reconciliation에 위임합니다", error);
-            })
-          : Promise.resolve();
-        await Promise.all([
+        const confirmation: Promise<boolean> = pageId && retained.length
+          ? confirmAttachments(pageId, retained).then(
+              () => false,
+              (error: unknown) => {
+                // 페이지 저장은 이미 성공했다. 여기서 저장 실패로 되돌리면 다음 저장이 version conflict가
+                // 되므로, 서버 reconciliation이 본문을 근거로 확정하도록 넘기고 사용자에게는 알린다.
+                console.warn("첨부 확정 요청 실패 — reconciliation에 위임합니다", error);
+                return true;
+              },
+            )
+          : Promise.resolve(false);
+        const [confirmFailed] = await Promise.all([
           confirmation,
           Promise.allSettled(unused.map((id) => deleteAttachment(id))),
         ]);
+        return { confirmFailed };
       },
       discardPendingUploads: async () => {
         acceptingUploadsRef.current = false;
