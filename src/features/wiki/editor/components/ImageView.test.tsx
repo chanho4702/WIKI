@@ -18,16 +18,16 @@ describe("ImageView", () => {
       attrs: { src: "https://example.com/image1.png", alt: "테스트" },
     };
     const createMockProps = (src: string): NodeViewProps => ({
-      node: { ...mockNode, attrs: { src, alt: "테스트" } } as any,
-      editor: {} as any,
+      node: { ...mockNode, attrs: { src, alt: "테스트" } } as unknown as NodeViewProps["node"],
+      editor: {} as NodeViewProps["editor"],
       getPos: () => 0,
       updateAttributes: () => {},
       deleteNode: () => {},
       selected: false,
-      decorations: {} as any,
-      view: {} as any,
-      innerDecorations: {} as any,
-      extension: {} as any,
+      decorations: {} as NodeViewProps["decorations"],
+      view: {} as NodeViewProps["view"],
+      innerDecorations: {} as NodeViewProps["innerDecorations"],
+      extension: {} as NodeViewProps["extension"],
       HTMLAttributes: {},
     });
 

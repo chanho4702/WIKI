@@ -16,8 +16,8 @@ export function LabelsPage() {
   const { spaceId, name } = useParams();
   const { space } = useOutletContext<WikiOutletContext>();
   // 라벨을 바꿔 누르는 사이 늦게 온 이전 라벨의 결과가 새 목록을 덮지 않게 — useLoad가 버린다
-  const labelsLoad = useLoad(spaceId ? () => listSpaceLabels(spaceId) : null, [spaceId]);
-  const pagesLoad = useLoad(spaceId && name ? () => listPagesWithLabel(spaceId, name) : null, [spaceId, name]);
+  const labelsLoad = useLoad(() => (spaceId ? listSpaceLabels(spaceId) : null), [spaceId]);
+  const pagesLoad = useLoad(() => (spaceId && name ? listPagesWithLabel(spaceId, name) : null), [spaceId, name]);
   const labels = labelsLoad.data;
   const pages = pagesLoad.data;
 

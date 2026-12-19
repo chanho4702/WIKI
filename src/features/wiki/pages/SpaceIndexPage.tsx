@@ -86,8 +86,8 @@ export function SpaceIndexPage() {
    * 전에는 전 페이지를 받아 계층을 펼치고 최근 항목을 직접 정렬했는데, 그게 이 화면의 규모 상한이었다.
    */
   // 실패를 빈 목록으로 삼키면 "아직 페이지가 없습니다"·"첫 페이지 만들기"로 둔갑한다 — 에러로 보인다(WIKI-4)
-  const rootsLoad = useLoad(space ? () => listChildren(space.id, null) : null, [space]);
-  const recentLoad = useLoad(space ? () => listRecentlyUpdated(space.id, RECENT_LIMIT) : null, [space]);
+  const rootsLoad = useLoad(() => (space ? listChildren(space.id, null) : null), [space]);
+  const recentLoad = useLoad(() => (space ? listRecentlyUpdated(space.id, RECENT_LIMIT) : null), [space]);
   const roots = rootsLoad.data;
   const recent = recentLoad.data ?? [];
   const [users, setUsers] = useState<User[]>([]);

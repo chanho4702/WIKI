@@ -61,7 +61,6 @@ function waitForSync(
   url: string,
 ): Promise<HocuspocusProvider> {
   return new Promise((resolve, reject) => {
-    let provider: HocuspocusProvider;
     let lastStatus = "created";
     let lastClose = "none";
     const timeout = window.setTimeout(() => {
@@ -91,7 +90,8 @@ function waitForSync(
         reject(new Error("공동 편집 인증에 실패했습니다"));
       },
     } satisfies HocuspocusProviderConfiguration & { WebSocketPolyfill: typeof NodeWebSocket };
-    provider = new HocuspocusProvider(configuration);
+    // 콜백은 연결 뒤에야 불리므로 아래 const를 닫아 써도 초기화 전 접근이 없다
+    const provider = new HocuspocusProvider(configuration);
   });
 }
 

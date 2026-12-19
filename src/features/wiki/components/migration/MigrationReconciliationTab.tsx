@@ -112,9 +112,9 @@ export function MigrationReconciliationTab({
     try {
       const file = await downloadMigrationReconciliationCsv(jobId);
       // 엑셀이 한글을 깨지 않게 BOM을 붙인다(서버 본문이 이미 BOM이면 그대로).
-      const content = file.content.startsWith("﻿")
+      const content = file.content.startsWith("\uFEFF")
         ? file.content
-        : `﻿${file.content}`;
+        : `\uFEFF${file.content}`;
       if (typeof URL.createObjectURL === "function") {
         const url = URL.createObjectURL(
           new Blob([content], { type: "text/csv;charset=utf-8" }),

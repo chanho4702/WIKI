@@ -110,6 +110,7 @@ export function CopyPageDialog({ page, spaceId, spaces, onClose, onCopied }: Cop
     return () => {
       cancelled = true;
     };
+    // 열 때(열린 문서가 바뀔 때)만 초기화한다 — spaceId·spaces는 호출부가 렌더마다 새 값을 넘길 수 있다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId]);
 

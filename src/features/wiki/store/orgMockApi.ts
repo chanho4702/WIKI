@@ -163,7 +163,7 @@ export function createOrgMockFetch(deps: OrgMockDeps) {
     return crypto.randomUUID();
   }
 
-  /* eslint-disable-next-line complexity -- 라우팅 테이블이라 분기가 곧 계약이다 */
+  // 라우팅 테이블이라 분기가 곧 계약이다(길어도 쪼개지 않는다)
   async function handle(path: string, init: RequestInit | undefined): Promise<Response> {
     const url = new URL(path, "http://mock.local");
     const segments = url.pathname.replace(/^\/api\/org\/?/, "").split("/").filter(Boolean);

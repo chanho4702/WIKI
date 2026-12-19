@@ -28,8 +28,7 @@ export function getSidebarPrefs(): SidebarPrefs {
   try {
     collapsed = localStorage.getItem(COLLAPSED_KEY) === "1";
   } catch {
-    // 접근 차단(시크릿 모드 등) — 기본값(펼침)으로 대체
-    collapsed = false;
+    // 접근 차단(시크릿 모드 등) — 기본값(펼침) 그대로
   }
 
   let width = SIDEBAR_DEFAULT_WIDTH;
@@ -37,7 +36,7 @@ export function getSidebarPrefs(): SidebarPrefs {
     const raw = localStorage.getItem(WIDTH_KEY);
     width = raw === null ? SIDEBAR_DEFAULT_WIDTH : clampSidebarWidth(Number(raw));
   } catch {
-    width = SIDEBAR_DEFAULT_WIDTH;
+    // 접근 차단 — 기본 폭 그대로
   }
 
   return { collapsed, width };

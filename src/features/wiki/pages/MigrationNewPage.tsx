@@ -199,6 +199,8 @@ export function MigrationNewPage() {
   // 점검 단계에 들어오면, 지금 입력에 대한 결과가 없을 때만 바로 한 번 돈다.
   useEffect(() => {
     if (step === 2 && !preflightFresh && !checking && errorKey !== preflightKey) void runPreflight();
+    // checking·errorKey·runPreflight는 일부러 뺀다 — 넣으면 점검이 끝나거나 실패하는 순간 다시 돌아
+    // 같은 입력을 되풀이 점검한다. 단계 진입과 입력 변경에만 반응한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, preflightKey, preflightFresh]);
 

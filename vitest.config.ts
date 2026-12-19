@@ -13,7 +13,7 @@ export default defineConfig({
      * 이름은 **발행 스코프**로 적는다 — 모듈 id에는 pnpm alias(`@chanho/*`)가 아니라 실제
      * 패키지명(`@chanho4702/*`)이 들어간다.
      */
-    server: { deps: { inline: [/@chanho4702[\/+]org-admin/] } },
+    server: { deps: { inline: [/@chanho4702[/+]org-admin/] } },
     environment: "jsdom",
     setupFiles: "./vitest.setup.ts",
     css: true,

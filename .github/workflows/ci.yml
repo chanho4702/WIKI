@@ -25,11 +25,13 @@ jobs:
 
       # 디자인시스템은 GitHub Packages(@chanho4702/*, 공개 패키지)에서 받는다 — 예전처럼 design-system을
       # 체크아웃해 tgz를 다시 만들지 않는다(S-03). 공개 패키지라 GITHUB_TOKEN으로 읽힌다.
-      - name: Test & build
+      - name: Typecheck, lint, test & build
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
           pnpm test
           # 공동 편집은 빌드 시점 상수다(useCollaborationSession.ts). 팀 위키 산출물만 켠다 — 서버(collaboration-service 2노드·게이트웨이 WS)는 이미 떠 있다.
           # 공개 문서(docs) 빌드는 읽기 전용이라 아래 단계에서 켜지 않는다.

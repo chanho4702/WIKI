@@ -8,13 +8,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 GH_PACKAGES_TOKEN=$(gh auth token) pnpm install   # 디자인시스템은 GitHub Packages(@chanho4702/*, pnpm alias로 @chanho/*). 최초 1회 ~/.npmrc에 `//npm.pkg.github.com/:_authToken=${GH_PACKAGES_TOKEN}` 추가
 pnpm dev           # Vite dev 서버 → http://localhost:5174/wiki/ (base "/wiki/")
 pnpm typecheck     # tsc --noEmit
+pnpm lint          # eslint . (flat config — 훅 규칙 + typescript-eslint 권장)
 pnpm test          # vitest run (전체)
 pnpm test src/features/wiki/editor/markdown.test.ts   # 단일 파일
 pnpm test -t "테스트명 부분일치"                        # 단일 테스트
 pnpm build
 ```
 
-lint 스크립트는 없다 — `pnpm typecheck` + `pnpm test`가 게이트다.
+게이트는 `pnpm typecheck && pnpm test && pnpm lint && pnpm build`(CI 순서는 typecheck → lint → test → build).
+lint는 `react-hooks/rules-of-hooks`=error, `exhaustive-deps`=warn(`useLoad` 포함)으로 시작했다 — error는 0을 유지한다.
 
 목업 dev(`VITE_API_PROXY= pnpm dev`)에서 로딩 스켈레톤을 보려면 주소에 `?mockDelay=1500`(ms)을 붙인다 — 그 탭 동안
 목업 응답이 그만큼 늦게 온다(`store/mock/devDelay.ts`, `?mockDelay=0`이면 끔). 테스트·프로덕션에서는 켜지지 않는다.

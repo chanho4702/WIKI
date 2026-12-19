@@ -130,11 +130,12 @@ UI는 100% `@chanho` 디자인 시스템으로 구성한다 — 타 UI 라이브
 GH_PACKAGES_TOKEN=$(gh auth token) pnpm install   # 디자인 시스템은 GitHub Packages(`.npmrc` 참고)
 pnpm dev         # vite dev 서버
 pnpm typecheck   # tsc --noEmit
+pnpm lint        # eslint . (훅 규칙 + typescript-eslint 권장)
 pnpm test        # vitest run
 pnpm build       # vite build
 ```
 
-`scripts` 정의는 `dev` / `typecheck` / `test` / `test:collaboration-live`(실 collaboration-service에 붙는 공동 편집 라이브 테스트) / `build`다.
+`scripts` 정의는 `dev` / `typecheck` / `lint` / `test` / `test:collaboration-live`(실 collaboration-service에 붙는 공동 편집 라이브 테스트) / `build`다.
 루트 원커맨드(`scripts\dev-up.ps1`)는 이 앱을 `pnpm dev --port 5174 --strictPort`로 띄운다 → `http://localhost:5174/wiki/`.
 
 ---

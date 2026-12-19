@@ -21,10 +21,11 @@ export function errorMessage(error: unknown): string {
  * 돌거나(catch 없음) 빈 목록으로 둔갑했고(catch → []), 입력이 바뀐 뒤 도착한 늦은 응답이 새 화면을
  * 덮었다. 이 훅은 deps가 바뀌면 값을 비우고(스켈레톤으로) 이전 요청의 응답을 버린다.
  *
- * @param load null이면 읽지 않는다(필수 입력이 아직 없을 때) — data는 undefined로 남는다.
- * @param deps load가 읽는 입력. eslint `react-hooks/exhaustive-deps`가 additionalHooks로 검사한다.
+ * @param load 읽기. null을 돌려주면 읽지 않는다(필수 입력이 아직 없을 때) — data는 undefined로 남는다.
+ *   인라인 화살표로 넘겨야 eslint `react-hooks/exhaustive-deps`(additionalHooks)가 deps를 대조한다.
+ * @param deps load가 읽는 입력.
  */
-export function useLoad<T>(load: (() => Promise<T>) | null, deps: DependencyList): LoadState<T> {
+export function useLoad<T>(load: () => Promise<T> | null, deps: DependencyList): LoadState<T> {
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -32,9 +33,10 @@ export function useLoad<T>(load: (() => Promise<T>) | null, deps: DependencyList
   useEffect(() => {
     setData(undefined);
     setError(null);
-    if (!load) return;
+    const pending = load();
+    if (!pending) return;
     let cancelled = false;
-    load().then(
+    pending.then(
       (value) => {
         if (!cancelled) setData(value);
       },
