@@ -147,9 +147,6 @@ export async function updateComment(id: string, body: string): Promise<Comment> 
   return clone(comment);
 }
 
-// ── attachments (목업 미지원) ────────────────────────────────
-// 백엔드 신규 capability — 목업 모드(localStorage)는 파일 저장을 지원하지 않는다.
-
 export async function deleteComment(id: string): Promise<void> {
   const data = load();
   const comment = data.comments.find((c) => c.id === id);

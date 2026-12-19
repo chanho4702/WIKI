@@ -422,7 +422,7 @@ body {
   color: var(--chanho-color-text-default);
 }
 
-/* 후속(플라이아웃 미구현) 자리표시 항목 — 비활성 표시 */
+/* 진행 중이라 잠긴 항목(예: 내 스페이스를 여는 중) — 비활성 표시 */
 .global-nav-item:disabled {
   color: var(--chanho-color-text-subtle);
   cursor: default;
@@ -1434,8 +1434,7 @@ body {
 
 /* ── 마크다운 본문 (.markdown-body — MarkdownView 전용 스코프) ──
  * Task 20: 요소 규칙을 `.wiki-editor .ProseMirror`와 공용 셀렉터로 묶는다 — 편집 중 화면과
- * 저장 후 보기 화면의 타이포가 항상 같은 값을 참조하므로, 한쪽만 고쳐 어긋나는 사고를 막는다.
- * (코드 하이라이팅 hljs-* 토큰은 로드맵 밖 — 에디터에 CodeBlockLowlight가 아직 없다) */
+ * 저장 후 보기 화면의 타이포가 항상 같은 값을 참조하므로, 한쪽만 고쳐 어긋나는 사고를 막는다. */
 
 .markdown-body,
 .wiki-editor .ProseMirror {

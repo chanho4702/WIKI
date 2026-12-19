@@ -39,7 +39,7 @@ MSA_TEMPLATE의 **위키 프론트엔드**. 3개 프론트(`myFront` · `wiki-fr
 디자인 시스템(`@chanho/react`·`@chanho/tokens`)을 공유하고 게이트웨이 뒤에서 Keycloak OIDC SSO 체제에 속한다.
 
 - **개발**: Vite dev 서버 `:5174`, 경로 접두어 `/wiki/` (`http://localhost:5174/wiki/`, `--strictPort`)
-- **통합 배포**: nginx가 `/wiki/` 경로 아래로 서빙 (`vite.config.ts base: "/wiki/"`, `BrowserRouter basename="/wiki"`)
+- **통합 배포**: nginx가 `/wiki/` 경로 아래로 서빙 (`vite.config.ts base`(`VITE_BASE`, 기본 `/wiki/`) → 라우터 basename은 `import.meta.env.BASE_URL`에서 파생, 공개 문서 인스턴스는 `/docs/`)
 - **인증 대상**: 프로덕션은 nginx same-origin, dev 백엔드 모드는 `VITE_API_PROXY`/`VITE_API_BASE` → auth-server의 OIDC/JWT 엔드포인트
 
 스토어(`src/features/wiki/store/wikiStore.ts`)가 듀얼모드 경계다. 순수 dev/test는 localStorage 목업,
@@ -52,8 +52,8 @@ MSA_TEMPLATE의 **위키 프론트엔드**. 3개 프론트(`myFront` · `wiki-fr
 | 영역 | 사용 |
 |---|---|
 | 빌드/런타임 | Vite 7 · React 19 · TypeScript |
-| 라우팅 | react-router 7 (`BrowserRouter basename="/wiki"`) |
-| 디자인 시스템 | `@chanho/react` 0.8.0 + `@chanho/tokens` 0.4.0 + `@chanho/org-admin` 0.1.1 — GitHub Packages(`@chanho4702/*`)를 pnpm alias로 받는다(`.npmrc` 참고) |
+| 라우팅 | react-router 7 데이터 라우터 (`createBrowserRouter`, basename은 Vite base에서 파생 — 편집 화면 이탈 가드 `useBlocker`가 데이터 라우터를 요구한다) |
+| 디자인 시스템 | `@chanho/react` 0.19.1 + `@chanho/tokens` 0.8.0 + `@chanho/org-admin` 0.4.0 — GitHub Packages(`@chanho4702/*`)를 pnpm alias로 받는다(`.npmrc` 참고) |
 | 에디터 | **TipTap 2.27** — `@tiptap/react` · `starter-kit` · 확장(link, image, table/row/header/cell, task-list/item, placeholder) + `tiptap-markdown`(마크다운 왕복) |
 | 공동 편집 | Yjs 13.6 · Hocuspocus Provider 4.6 — 본문·제목 CRDT, 인증 presence, 공동 커서, page+generation 원자 저장 (기능 플래그) |
 | 보기 렌더 | react-markdown 10 + remark-gfm 4 (표) · remark-math 6 + KaTeX 0.18 (수식) · mermaid 11 (다이어그램, 지연 로드) |
@@ -127,14 +127,14 @@ UI는 100% `@chanho` 디자인 시스템으로 구성한다 — 타 UI 라이브
 ## 빠른 시작
 
 ```bash
-pnpm install     # (레지스트리: GitHub Packages, `.npmrc` 참고) 의 tarball 필요
+GH_PACKAGES_TOKEN=$(gh auth token) pnpm install   # 디자인 시스템은 GitHub Packages(`.npmrc` 참고)
 pnpm dev         # vite dev 서버
 pnpm typecheck   # tsc --noEmit
 pnpm test        # vitest run
 pnpm build       # vite build
 ```
 
-`scripts` 정의는 `dev` / `typecheck` / `test` / `build` 네 개다.
+`scripts` 정의는 `dev` / `typecheck` / `test` / `test:collaboration-live`(실 collaboration-service에 붙는 공동 편집 라이브 테스트) / `build`다.
 루트 원커맨드(`scripts\dev-up.ps1`)는 이 앱을 `pnpm dev --port 5174 --strictPort`로 띄운다 → `http://localhost:5174/wiki/`.
 
 ---
@@ -176,21 +176,24 @@ pnpm build       # vite build
 
 ```
 src/
-├── app/                  # main.tsx(AuthGate·BrowserRouter basename=/wiki), App.tsx(라우트), theme.ts, app.css, 테스트
+├── app/                  # main.tsx(AuthGate·createBrowserRouter), App.tsx(라우트 트리), OrgAccountGate, theme.ts,
+│                         # app.css, App.w*-*.test.tsx(기능 묶음별 통합 테스트)·testUtils.tsx(renderApp 하네스)
 ├── auth/                 # client.ts(createAuthClient), AuthGate.tsx(useAuth), returnTo.ts, types.ts
 ├── features/wiki/
-│   ├── pages/            # SpaceIndexPage, PageViewPage, PageEditPage, FolderPage, SearchPage
-│   ├── components/       # AppShell, GlobalSidebar, PageTree, RestoreVersionDialog, GlobalSearchField,
-│   │                     # SearchHighlights, CommentSection, MarkdownView, SpaceCreateModal
-│   ├── editor/           # WikiEditor, Markdown 왕복, collaboration/(ticket 세션·presence), extensions/
-│   ├── lib/              # wikiLinks.ts, lineDiff.ts
-│   └── store/            # wikiStore.ts(백엔드 교체 지점), types.ts
-└── mock/                 # seed.ts, users.ts
+│   ├── pages/            # 화면(라우트 단위) — 홈·디렉토리·스페이스 개요·보기·편집·히스토리·폴더·블로그·라벨·
+│   │                     # 휴지통·보관함·검색·설정·사람·알림·관리(검색 색인·조직·감사·이관)
+│   ├── components/       # 셸(AppShell·GlobalSidebar)·트리·대화상자·보기 렌더(MarkdownView)·댓글·첨부·스켈레톤 등
+│   ├── editor/           # WikiEditor, 마크다운 왕복(markdown.ts), extensions/(스키마 단일 원천 base.ts),
+│   │                     # collaboration/(ticket 세션·presence) — 규약은 editor/CLAUDE.md
+│   ├── lib/              # 화면 보조 모듈·훅(useLoad·useConfirm 등)과 UI 프리퍼런스(사이드바·별표·방문 기록)
+│   └── store/            # wikiStore.ts(듀얼모드 파사드) · api/*(백엔드 어댑터) · mock/*(목업) · mapping.ts ·
+│                         # model/*·types.ts — 계약은 store/CLAUDE.md
+└── mock/                 # seed.ts, users.ts(목업 시드)
 ```
 
 ---
 
-## 라우트 (`App.tsx`, `basename="/wiki"`)
+## 라우트 (`App.tsx`, basename = Vite base)
 
 | 경로 | 화면 | 비고 |
 |---|---|---|

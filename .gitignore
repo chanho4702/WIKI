@@ -8,3 +8,5 @@ dist-docs/
 # 로컬 환경 변수(백엔드 모드 등) — .env.example 만 추적
 .env
 .env.local
+# 로컬 백업본(.env.bak.<sha> 등) — 실수로 추적되지 않게
+.env.bak*

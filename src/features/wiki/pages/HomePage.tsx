@@ -159,7 +159,7 @@ function FeedSkeleton({ label }: { label: string }) {
 /**
  * 홈 대시보드 (`/wiki/home`, "홈") — 글로벌 셸(AppShell) 안의 본문 화면. 헤더·사이드바·만들기는
  * 셸이 담당하고, 이 컴포넌트는 순수 콘텐츠만 렌더한다(설계 §2 — 화면마다 다른 셸 금지).
- * MVP: "마지막 작업하던 곳에서 다시 시작"(최근 방문 카드). "최신 업데이트" 피드는 후속 슬라이스.
+ * 구성: 이어서 작업(최근 방문 카드) · 스페이스 카드(별표 우선) · 피드(최근 업데이트/팔로잉/인기, `?feed=`로 유지).
  */
 export function HomePage() {
   const readOnly = useReadOnly();
