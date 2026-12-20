@@ -57,9 +57,69 @@ export const USE_BACKEND =
  */
 export const AUTH_GATE_ENABLED = (import.meta.env.PROD || USE_BACKEND) && !READ_ONLY;
 
-/** 모든 스토어 요청의 단일 통로 — 여기서만 인스턴스별 경로 접두사를 적용한다. */
+/** GET 429 자동 재시도의 대기 상한 — 이보다 길게 기다리라면 화면이 서버 문구로 안내한다. */
+export const RATE_LIMIT_RETRY_CAP_MS = 10_000;
+
+/**
+ * `Retry-After`(초 또는 HTTP 날짜)를 밀리초로. 없거나 읽을 수 없으면 null.
+ * 게이트웨이 레이트리밋은 초 단위 정수를 준다 — 날짜 형식은 표준 호환용이다.
+ */
+export function parseRetryAfter(value: string | null, now = Date.now()): number | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const at = Date.parse(trimmed);
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, at - now);
+}
+
+function isIdempotentRead(init?: RequestInit): boolean {
+  const method = (init?.method ?? "GET").toUpperCase();
+  return method === "GET" || method === "HEAD";
+}
+
+function waitFor(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException("요청이 취소되었습니다.", "AbortError"));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException("요청이 취소되었습니다.", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * 게이트웨이 레이트리밋(429 + `Retry-After`) 처리.
+ *
+ * - **GET·HEAD만** `Retry-After`만큼 기다렸다가 **한 번** 다시 묻는다. 상한(10초)을 넘거나 헤더가 없으면
+ *   재시도하지 않고 429를 그대로 돌려준다 — 어댑터의 `json()`이 서버 `{"error"}` 한국어 문구를 던진다.
+ * - **쓰기는 재시도하지 않는다** — 서버가 이미 처리했는지 알 수 없고(멱등 보장 없음), 사용자에게 서버
+ *   문구로 "잠시 후 다시" 안내하는 것이 맞다.
+ */
+export async function withRateLimitRetry(
+  doFetch: () => Promise<Response>,
+  init?: RequestInit,
+): Promise<Response> {
+  const res = await doFetch();
+  if (res.status !== 429 || !isIdempotentRead(init)) return res;
+  const delay = parseRetryAfter(res.headers.get("Retry-After"));
+  if (delay === null || delay > RATE_LIMIT_RETRY_CAP_MS) return res;
+  await waitFor(delay, init?.signal);
+  return doFetch();
+}
+
+/** 모든 스토어 요청의 단일 통로 — 여기서만 인스턴스별 경로 접두사와 429 재시도 정책을 적용한다. */
 export const sharedApiFetch = (path: string, init?: RequestInit): Promise<Response> =>
-  sharedAuthClient.apiFetch(resolveApiPath(path), init);
+  withRateLimitRetry(() => sharedAuthClient.apiFetch(resolveApiPath(path), init), init);
 
 /**
  * collaboration-service 전용 1회 ticket 경계. 일반 apiFetch를 쓰면 메모리 Access Token이

@@ -71,6 +71,16 @@ describe("wikiApi.searchContent", () => {
     });
   });
 
+  it("게이트웨이 429의 한국어 문구는 그대로 보인다", async () => {
+    mockApiFetch(429, { error: "검색 요청 한도를 넘었습니다. 10초 뒤 다시 시도하세요." });
+    const { searchContent } = await import("./wikiApi");
+
+    await expect(searchContent({ query: "검색" })).rejects.toMatchObject({
+      kind: "rate-limited",
+      message: "검색 요청 한도를 넘었습니다. 10초 뒤 다시 시도하세요.",
+    });
+  });
+
   it("공백 검색어는 네트워크 요청 없이 빈 결과를 반환한다", async () => {
     const spy = vi.spyOn(client, "sharedApiFetch");
     const { searchContent } = await import("./wikiApi");

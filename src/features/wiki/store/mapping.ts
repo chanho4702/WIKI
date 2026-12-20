@@ -203,10 +203,20 @@ export function mapVersionFull(dto: RevFullDto, pageId: string, savedAt = ""): P
   };
 }
 
+/** 게이트웨이 429에 서버 문구가 없을 때의 기본 안내. */
+export const RATE_LIMITED_MESSAGE = "요청이 너무 많습니다. 잠시 후 다시 시도하세요.";
+
+/** 서버 `{"error"}`가 한국어 문장이면 그대로, 아니면(영문 기본 문구·빈 값) null — 사용자에게는 한국어만 보인다. */
+export function koreanServerMessage(body: unknown): string | null {
+  const msg = (body as { error?: unknown } | null)?.error;
+  return typeof msg === "string" && /[가-힣]/.test(msg) ? msg : null;
+}
+
 export function extractError(status: number, body: unknown): string {
   const msg = (body as { error?: string } | null)?.error;
   if (typeof msg === "string" && msg) return msg;
   if (status === 409) return "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도하세요.";
+  if (status === 429) return RATE_LIMITED_MESSAGE;
   if (status === 403) return "권한이 없습니다.";
   if (status === 404) return "찾을 수 없습니다.";
   return `요청 실패(${status})`;

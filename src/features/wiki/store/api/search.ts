@@ -1,5 +1,6 @@
 // 통합 검색(GraphQL)(백엔드 어댑터).
 import { sharedApiFetch } from "../apiClient";
+import { koreanServerMessage } from "../mapping";
 import { ContentSearchError, type SearchContentInput, type SearchResults } from "../types";
 
 const SEARCH_OPERATION = `
@@ -33,9 +34,13 @@ interface GraphQlSearchResponse {
   }>;
 }
 
-function contentSearchError(status: number, code?: string): ContentSearchError {
+function contentSearchError(status: number, code?: string, body?: unknown): ContentSearchError {
   if (status === 429) {
-    return new ContentSearchError("검색 요청이 너무 많습니다. 잠시 후 다시 시도하세요.", "rate-limited");
+    // 게이트웨이 레이트리밋은 한국어 `{"error"}`를 준다 — 그 문구를 그대로 보인다(없거나 영문이면 기본 안내).
+    return new ContentSearchError(
+      koreanServerMessage(body) ?? "검색 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+      "rate-limited",
+    );
   }
   if (status === 503 || code === "SERVICE_UNAVAILABLE") {
     return new ContentSearchError("검색 서비스를 사용할 수 없습니다. 잠시 후 다시 시도하세요.", "unavailable");
@@ -77,7 +82,7 @@ export async function searchContent(input: SearchContentInput): Promise<SearchRe
   });
 
   const body = (await res.json().catch(() => ({}))) as GraphQlSearchResponse;
-  if (!res.ok) throw contentSearchError(res.status);
+  if (!res.ok) throw contentSearchError(res.status, undefined, body);
   const graphQlError = body.errors?.[0];
   if (graphQlError) {
     throw contentSearchError(
