@@ -2,9 +2,9 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Avatar, Badge, Button, Dropdown, Modal, ProductSwitcher, TopBar } from "@chanho/react";
-import { Bell, Database, DatabaseBackup, Keyboard, KeyRound, LogOut, Moon, PanelLeft, ScrollText, Settings, SlidersHorizontal, Sun, UserRound, Users } from "lucide-react";
+import { Bell, Database, DatabaseBackup, Keyboard, KeyRound, LogOut, Moon, PanelLeft, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users } from "lucide-react";
 import { personPath } from "../lib/people";
-import type { User } from "../store/types";
+import type { Space, User } from "../store/types";
 import { getOrgMe } from "../store/wikiStore";
 import { useTheme } from "../../../app/theme";
 import { useAuth } from "../../../auth/AuthGate";
@@ -15,10 +15,13 @@ import { usePlatformFeatures } from "../lib/usePlatformFeatures";
 import { SkeletonLines } from "./WikiSkeleton";
 import { WikiBrandLogo } from "./WikiBrandLogo";
 import { CURRENT_PRODUCT, switcherProducts } from "../lib/products";
+import { commandPaletteShortcutLabel, isCommandPaletteKey } from "../lib/commandPaletteKey";
 
 // 도움말은 편집기 명령 목록을 참조한다. 닫힌 모달까지 미리 불러오면 읽기 화면에도
 // TipTap이 포함되므로, 실제로 도움말을 열 때만 같은 단일 원천을 가져온다.
 const ShortcutHelpModal = lazy(() => import("./ShortcutHelpModal").then((m) => ({ default: m.ShortcutHelpModal })));
+// ⌘K 팔레트(WIKI-4)도 처음 열 때만 불러온다 — 단축키 리스너만 상단바에 남는다
+const CommandPaletteHost = lazy(() => import("./CommandPaletteHost").then((m) => ({ default: m.CommandPaletteHost })));
 
 export interface WikiTopBarProps {
   /** 지정하면 브랜드 슬롯 좌측에 사이드바 토글 버튼을 렌더한다(WikiLayout 전용 — 사이드바가 있는
@@ -31,6 +34,13 @@ export interface WikiTopBarProps {
   create?: ReactNode;
   /** 셸이 읽은 현재 사용자(null이면 아바타 메뉴를 그리지 않는다) — 홈 인사말과 같은 값을 공유한다. */
   currentUser: User | null;
+  /** ⌘K 팔레트의 스페이스 이동 목록 */
+  spaces?: Space[];
+  /** 지금 보고 있는 스페이스 — 팔레트의 "전체 검색"을 그 스페이스로 좁혀 시작한다 */
+  currentSpaceId?: string | null;
+  /** 팔레트의 "새 문서"·"새 스페이스" — 읽기 전용이면 넘기지 않는다 */
+  onCreatePage?: () => void;
+  onCreateSpace?: () => void;
 }
 
 /**
@@ -39,12 +49,36 @@ export interface WikiTopBarProps {
  * 없는 화면에서도 재사용하기 위해 onSidebarToggle을 선택적으로 받는다 — 계약: WikiLayout의
  * 동작은 이 추출 전후로 무변경이다.
  */
-export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create, currentUser: me }: WikiTopBarProps) {
+export function WikiTopBar({
+  onSidebarToggle,
+  sidebarExpanded,
+  create,
+  currentUser: me,
+  spaces = [],
+  currentSpaceId = null,
+  onCreatePage,
+  onCreateSpace,
+}: WikiTopBarProps) {
   const readOnly = useReadOnly();
   const { theme, toggle } = useTheme();
   const { user: authUser, logout } = useAuth();
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const navigate = useNavigate();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  /** 한 번 열었으면 계속 마운트해 둔다 — 닫힘 처리(포커스 복귀)를 DS가 끝낼 수 있게 */
+  const [paletteLoaded, setPaletteLoaded] = useState(false);
+
+  // ⌘K / Ctrl+K — 열려 있으면 닫는다(토글). 편집기 안의 Mod-k(링크)는 건드리지 않는다
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isCommandPaletteKey(event)) return;
+      event.preventDefault(); // 브라우저 주소창 검색(Ctrl+K)으로 새지 않게
+      setPaletteLoaded(true);
+      setPaletteOpen((open) => !open);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   /*
    * 전역 관리자에게만 관리 항목을 띄운다.
    *
@@ -167,6 +201,15 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create, currentUs
                     },
                   ]),
               {
+                label: "빠른 검색·명령",
+                description: `문서·스페이스·명령을 한 곳에서 (${commandPaletteShortcutLabel().join("+")})`,
+                icon: <Search size={16} aria-hidden="true" />,
+                onSelect: () => {
+                  setPaletteLoaded(true);
+                  setPaletteOpen(true);
+                },
+              },
+              {
                 label: "단축키 도움말",
                 description: "키보드로 빠르게 다니는 법",
                 icon: <Keyboard size={16} aria-hidden="true" />,
@@ -208,6 +251,22 @@ export function WikiTopBar({ onSidebarToggle, sidebarExpanded, create, currentUs
                 : []),
             ]}
           />
+          {paletteLoaded ? (
+            <Suspense fallback={null}>
+              <CommandPaletteHost
+                open={paletteOpen}
+                onOpenChange={setPaletteOpen}
+                spaces={spaces}
+                currentSpaceId={currentSpaceId}
+                readOnly={readOnly}
+                theme={theme}
+                onToggleTheme={toggle}
+                onShowShortcuts={() => setShortcutHelpOpen(true)}
+                onCreatePage={readOnly ? undefined : onCreatePage}
+                onCreateSpace={readOnly ? undefined : onCreateSpace}
+              />
+            </Suspense>
+          ) : null}
           {shortcutHelpOpen ? (
             <Suspense fallback={
               <Modal open onOpenChange={setShortcutHelpOpen} title="단축키 도움말">

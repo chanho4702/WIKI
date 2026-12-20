@@ -252,6 +252,12 @@ export function AppShell({ spaces, onSpacesChanged }: AppShellProps) {
         }}
         sidebarExpanded={sidebarExpanded}
         create={createControl}
+        spaces={spaces}
+        currentSpaceId={space?.id ?? null}
+        onCreatePage={
+          readOnly ? undefined : space ? () => void createContent("page") : () => setCreateDialogType("page")
+        }
+        onCreateSpace={readOnly ? undefined : () => setSpaceModalOpen(true)}
       />
       <div className={`wiki-body${compactLayout && sidebarExpanded ? " wiki-body--mobile-navigation" : ""}`}>
         {!sidebarExpanded ? null : inSettings && space ? (
