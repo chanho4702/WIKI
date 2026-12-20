@@ -145,6 +145,9 @@ export function CommandPaletteHost({
       return;
     }
     const seq = ++searchSeq.current;
+    // 이전 검색어의 결과를 바로 내린다 — 디바운스·응답 동안 엉뚱한 문서를 Enter로 고르지 않게
+    setResults([]);
+    setSearchError(false);
     setSearching(true);
     const timer = setTimeout(() => {
       void searchContent({ query: text, size: SEARCH_LIMIT, docTypes: ["PAGE"] })

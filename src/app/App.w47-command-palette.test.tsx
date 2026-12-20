@@ -97,4 +97,16 @@ describe("명령 팔레트", () => {
     expect(within(dialog).queryByRole("option", { name: /내 작업/ })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: /알림 설정/ })).not.toBeInTheDocument();
   });
+
+  it("검색어를 바꾸면 이전 검색어의 결과를 바로 내린다(응답 전 엉뚱한 문서 선택 방지)", async () => {
+    const user = userEvent.setup();
+    renderApp("/home");
+    const dialog = await openPalette(user);
+    await user.keyboard("팀 규칙");
+    await within(dialog).findByRole("option", { name: /^팀 규칙/ }, { timeout: 3000 });
+
+    await user.keyboard("x");
+    // 디바운스(200ms)가 끝나기 전에도 이전 결과는 없어야 한다
+    expect(within(dialog).queryByRole("option", { name: /^팀 규칙(?!x)/ })).not.toBeInTheDocument();
+  });
 });

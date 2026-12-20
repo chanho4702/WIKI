@@ -70,6 +70,8 @@ export function CommentField({
 
   const candidates = mention ? filterMentionCandidates(users, mention.query) : [];
   const listOpen = mention !== null && candidates.length > 0 && anchor !== null;
+  /** 후보 범위로 자른 하이라이트 — 후보가 줄어도 Enter가 빈 자리를 고르지 않게(이중 방어) */
+  const highlight = mention ? Math.min(mention.highlight, Math.max(0, candidates.length - 1)) : 0;
 
   useLayoutEffect(() => {
     const selection = pendingSelection.current;
@@ -85,7 +87,11 @@ export function CommentField({
       setMention(null);
       return;
     }
-    setMention((prev) => ({ ...found, highlight: prev && prev.start === found.start ? prev.highlight : 0 }));
+    // 검색어가 바뀌면 후보가 달라진다 — 하이라이트를 처음으로(같은 검색어에서 캐럿만 움직였을 때만 유지)
+    setMention((prev) => ({
+      ...found,
+      highlight: prev && prev.start === found.start && prev.query === found.query ? prev.highlight : 0,
+    }));
     const rect = ref.current?.getBoundingClientRect();
     setAnchor(rect ? { top: rect.top, bottom: rect.bottom, left: rect.left } : null);
   };
@@ -125,12 +131,12 @@ export function CommentField({
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
-        setMention({ ...mention, highlight: (mention.highlight + step + candidates.length) % candidates.length });
+        setMention({ ...mention, highlight: (highlight + step + candidates.length) % candidates.length });
         return;
       }
       if ((event.key === "Enter" && !event.ctrlKey && !event.metaKey) || event.key === "Tab") {
         event.preventDefault();
-        pick(mention.highlight);
+        pick(highlight);
         return;
       }
       if (event.key === "Escape") {
@@ -192,7 +198,7 @@ export function CommentField({
         <SuggestionPopup
           ariaLabel="멘션할 사람"
           items={candidates.map((u) => ({ id: u.id, label: u.name }))}
-          highlight={mention.highlight}
+          highlight={highlight}
           anchor={anchor}
           onPick={pick}
           onHover={(index) => setMention({ ...mention, highlight: index })}
