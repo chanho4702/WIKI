@@ -70,7 +70,7 @@ describe("공동 편집 연결 복구 UX", () => {
 
   it("공동 편집이 켜진 설치는 로컬 복구본을 제안하지도 담지도 않는다(WIKI-4 — 동작 불변)", async () => {
     const user = userEvent.setup();
-    saveLocalDraft("page:pg1", { title: "예전 복구본", body: "예전 본문", baseVersion: 1 });
+    saveLocalDraft("u:u1:page:pg1", { title: "예전 복구본", body: "예전 본문", baseVersion: 1 });
     const document = new Y.Doc();
     document.getText("title").insert(0, "시작하기");
     collaborationMock.useCollaborationSession.mockReturnValue({
@@ -89,7 +89,7 @@ describe("공동 편집 연결 복구 UX", () => {
 
     expect(screen.queryByText(/저장하지 않은 변경이 남아 있습니다/)).not.toBeInTheDocument();
     expect(screen.queryByText(/임시 저장/)).not.toBeInTheDocument();
-    expect(readLocalDraft("page:pg1")).toMatchObject({ title: "예전 복구본" });
+    expect(readLocalDraft("u:u1:page:pg1")).toMatchObject({ title: "예전 복구본" });
     view.unmount();
     document.destroy();
   });

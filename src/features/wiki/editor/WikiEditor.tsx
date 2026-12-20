@@ -115,6 +115,8 @@ export interface WikiEditorProps {
    * 호출부가 디바운스 뒤에 `getMarkdown()`으로 한 번만 읽는다.
    */
   onChange?: () => void;
+  /** false면 읽기만 된다(편집 화면이 결정을 기다리는 동안 — 로컬 복구 여부 등). 기본 true. */
+  editable?: boolean;
   onUploadStateChange?: (uploading: boolean) => void;
   /** 기능 플래그가 켜진 뒤 동적 로드한 Yjs/cursor 확장. 있으면 initialMarkdown을 재주입하지 않는다. */
   collaborationExtensions?: Extensions;
@@ -141,6 +143,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
     pageId,
     onDirty,
     onChange,
+    editable = true,
     onUploadStateChange,
     collaborationExtensions,
     contentHeader,
@@ -325,6 +328,11 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
         }
       },
     });
+
+    useEffect(() => {
+      // 렌더 중 setEditable은 트랜잭션을 일으키므로 커밋 뒤에 맞춘다. onUpdate(더티)는 부르지 않는다
+      if (editor.isEditable !== editable) editor.setEditable(editable, false);
+    }, [editor, editable]);
 
     useImperativeHandle(ref, () => ({
       getMarkdown: () => serializeMarkdown(editor.getJSON()),

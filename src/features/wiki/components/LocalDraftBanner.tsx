@@ -41,7 +41,8 @@ export function LocalDraftBanner({
       <Banner variant={serverNewer ? "warning" : "info"}>
         {serverNewer
           ? `이 브라우저에 저장하지 않은 변경이 남아 있습니다(${savedAt}). 그 뒤 서버에 새 버전(v${serverVersion})이 저장되었습니다 — 비교한 뒤 복구하세요. 복구한 내용을 저장하면 충돌 화면에서 한 번 더 확인합니다.`
-          : `이 브라우저에 저장하지 않은 변경이 남아 있습니다(${savedAt}). 복구할까요?`}
+          : `이 브라우저에 저장하지 않은 변경이 남아 있습니다(${savedAt}). 복구할까요?`}{" "}
+        복구하거나 버리기를 고르면 편집할 수 있습니다.
       </Banner>
       <div className="local-draft-recovery-actions">
         <Button size="small" iconBefore={<History size={14} aria-hidden="true" />} onClick={onRestore}>
