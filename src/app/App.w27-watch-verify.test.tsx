@@ -76,7 +76,7 @@ describe("W27-4 스페이스 구독 — 화면", () => {
     renderApp("/spaces/sp1/pages/pg2");
     await screen.findByRole("heading", { level: 1, name: "팀 규칙" });
 
-    expect(screen.getByRole("button", { name: "구독 해제" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "구독 해제" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "스페이스 구독" })).not.toBeInTheDocument();
   });
 });
