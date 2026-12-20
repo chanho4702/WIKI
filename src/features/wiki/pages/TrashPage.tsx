@@ -40,7 +40,8 @@ export function TrashPage() {
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [users, setUsers] = useState<User[]>([]);
-  const { ask, dialog: confirmDialog } = useConfirm();
+  // 같은 TrashPage가 다른 스페이스 휴지통으로 재사용된다 — 스페이스가 바뀌면 묻던 영구 삭제를 거절로 닫는다
+  const { ask, dialog: confirmDialog } = useConfirm(spaceId);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {

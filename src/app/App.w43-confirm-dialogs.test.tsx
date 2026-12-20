@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { RouterProvider } from "react-router";
+import { ToastProvider } from "@chanho/react";
 import userEvent from "@testing-library/user-event";
-import { renderApp } from "./testUtils";
+import { createTestRouter, renderApp } from "./testUtils";
 import { chooseOption } from "./selectTestUtils";
 import * as store from "../features/wiki/store/wikiStore";
 import { MoveImpactError } from "../features/wiki/store/types";
@@ -77,7 +79,7 @@ describe("이동 영향 확인(W18)", () => {
 
     await openMoveDialog(user);
 
-    const confirm = await screen.findByRole("dialog", { name: "보기 제한이 새로 적용됩니다" });
+    const confirm = await screen.findByRole("dialog", { name: "\"팀 규칙\" 이동 — 보기 제한이 새로 적용됩니다" });
     expect(confirm).toHaveTextContent('상위 "시작하기"의 보기 제한이 새로 적용되어');
     await user.click(within(confirm).getByRole("button", { name: "이동" }));
 
@@ -93,14 +95,41 @@ describe("이동 영향 확인(W18)", () => {
 
     await openMoveDialog(user);
 
-    const confirm = await screen.findByRole("dialog", { name: "보기 제한이 새로 적용됩니다" });
+    const confirm = await screen.findByRole("dialog", { name: "\"팀 규칙\" 이동 — 보기 제한이 새로 적용됩니다" });
     await user.click(within(confirm).getByRole("button", { name: "취소" }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "보기 제한이 새로 적용됩니다" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: "\"팀 규칙\" 이동 — 보기 제한이 새로 적용됩니다" })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("dialog", { name: "페이지 이동" })).toBeInTheDocument();
     expect(move).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("페이지를 이동했습니다")).not.toBeInTheDocument();
+  });
+});
+
+describe("확인 대기 중 대상 변경(Codex P1)", () => {
+  it("휴지통 비우기 확인이 떠 있는 채 다른 스페이스 휴지통으로 가면 확인이 닫히고 옛 스페이스를 비우지 않는다", async () => {
+    const user = userEvent.setup();
+    await store.deletePage("pg2");
+    const other = await store.createSpace({ key: "OPS", name: "운영" });
+    const empty = vi.spyOn(store, "emptyTrash");
+    const router = createTestRouter("/spaces/sp1/trash");
+    render(
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "휴지통 비우기" }));
+    expect(await screen.findByRole("dialog", { name: "휴지통의 1개 항목을 영구 삭제할까요?" })).toBeInTheDocument();
+
+    await act(async () => {
+      await router.navigate(`/spaces/${other.id}/trash`);
+    });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByRole("heading", { name: "휴지통이 비어 있습니다" })).toBeInTheDocument();
+    expect(empty).not.toHaveBeenCalled();
+    expect(await store.listTrash("sp1")).toHaveLength(1);
   });
 });

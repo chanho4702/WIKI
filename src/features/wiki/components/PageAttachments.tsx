@@ -28,7 +28,8 @@ import { useConfirm } from "../lib/useConfirm";
 export function PageAttachments({ pageId, body }: { pageId: string; body: string }) {
   const readOnly = useReadOnly();
   const toast = useToast();
-  const { ask, dialog: confirmDialog } = useConfirm();
+  // 문서를 옮겨 가면(보기 화면 재사용) 묻던 첨부 삭제를 거절로 닫는다
+  const { ask, dialog: confirmDialog } = useConfirm(pageId);
   const [items, setItems] = useState<Attachment[] | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);

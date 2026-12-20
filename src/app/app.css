@@ -1001,6 +1001,11 @@ body {
   overflow-y: auto;
 }
 
+/* 끌어 옮기기 처리 중(앞선 이동의 서버 응답·영향 확인 대기) — 새 드래그는 받지 않는다는 표시 */
+.page-tree[aria-busy="true"] {
+  cursor: progress;
+}
+
 .page-tree-list {
   margin: 0;
   padding: 0;

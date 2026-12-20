@@ -149,7 +149,13 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
   const suppressNavRef = useRef(false);
   const navigate = useNavigate();
   const toast = useToast();
-  const { ask, dialog: confirmDialog } = useConfirm();
+  const { ask, dialog: confirmDialog } = useConfirm(spaceId);
+  /**
+   * 끌어 옮기기는 한 번에 하나다(WIKI-4). 앞선 이동이 서버 응답·영향 확인을 기다리는 동안 다른 드래그를
+   * 받으면 확인 대화상자가 겹치고, 사용자가 어느 이동을 확인하는지 알 수 없다.
+   */
+  const movingRef = useRef(false);
+  const [moving, setMoving] = useState(false);
   const roots = buildTree(pages);
   // 검색 필터 중에는 부분 트리라 위치 계산이 모호하므로 드래그를 끈다 (스펙 4.1)
   const dragEnabled = onMoved !== undefined;
@@ -196,8 +202,15 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
     if (!over || !intent || intent.overId !== String(over.id)) return;
     const drop = resolveDrop(dropNodes(), String(active.id), intent.overId, intent.mode);
     if (!drop) return;
+    if (movingRef.current) {
+      toast({ title: "앞선 이동을 처리하는 중입니다 — 끝난 뒤 다시 옮겨 주세요", appearance: "info" });
+      return;
+    }
+    const title = pages.find((p) => p.id === String(active.id))?.title ?? "";
+    movingRef.current = true;
+    setMoving(true);
     try {
-      if (!(await moveWithImpactConfirm(String(active.id), drop, ask))) return; // 사용자가 취소
+      if (!(await moveWithImpactConfirm(String(active.id), drop, ask, title))) return; // 사용자가 취소
     } catch (error) {
       toast({
         title: "페이지 이동 실패",
@@ -205,6 +218,9 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
         appearance: "danger",
       });
       return;
+    } finally {
+      movingRef.current = false;
+      setMoving(false);
     }
     // 이동은 이미 성공했으므로 리로드 실패를 이동 실패로 오표시하지 않는다
     try {
@@ -456,7 +472,7 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
     return <p className="page-tree-empty">페이지 없음</p>;
   }
   return (
-    <nav className="page-tree" aria-label="페이지 트리">
+    <nav className="page-tree" aria-label="페이지 트리" aria-busy={moving || undefined}>
       {dragEnabled ? (
         <DndContext
           sensors={sensors}

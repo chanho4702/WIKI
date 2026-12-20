@@ -29,6 +29,8 @@ export async function moveWithImpactConfirm(
   id: string,
   target: Parameters<typeof movePage>[1],
   ask: AskConfirm,
+  /** 확인 대화상자에 보일 대상 문서 제목 — 어떤 이동을 묻는지 보이게(WIKI-4) */
+  title: string,
 ): Promise<boolean> {
   try {
     await movePage(id, target);
@@ -37,7 +39,7 @@ export async function moveWithImpactConfirm(
     if (!(error instanceof MoveImpactError)) throw error;
     const titles = error.newlyRestrictedBy.map((i) => `"${i.pageTitle}"`).join(", ");
     const ok = await ask({
-      title: "보기 제한이 새로 적용됩니다",
+      title: `"${title}" 이동 — 보기 제한이 새로 적용됩니다`,
       description: `이동하면 상위 ${titles}의 보기 제한이 새로 적용되어 접근 범위가 좁아질 수 있습니다. 계속할까요?`,
       confirmLabel: "이동",
     });
@@ -244,7 +246,8 @@ export interface MovePageDialogProps {
  */
 export function MovePageDialog({ page, spaceId, spaces, excludeIds, onClose, onMoved }: MovePageDialogProps) {
   const toast = useToast();
-  const { ask, dialog: confirmDialog } = useConfirm();
+  // 다른 문서의 이동 대화상자로 바뀌면 묻던 영향 확인을 거절로 닫는다
+  const { ask, dialog: confirmDialog } = useConfirm(page?.id ?? null);
   const [moving, setMoving] = useState(false);
   const [targetSpaceId, setTargetSpaceId] = useState(spaceId);
   const [parentId, setParentId] = useState<string | null>(null);
@@ -332,6 +335,7 @@ export function MovePageDialog({ page, spaceId, spaces, excludeIds, onClose, onM
         page.id,
         { parentId, ...(targetSpaceId !== spaceId ? { spaceId: targetSpaceId, children } : {}) },
         ask,
+        page.title,
       );
       if (!moved) return; // 사용자가 영향 확인에서 취소 — 대화상자는 열어 둔다
       onClose();
