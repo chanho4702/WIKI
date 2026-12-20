@@ -30,6 +30,7 @@ export function withSlice(path: string, query?: SliceQuery): string {
 
 /** 전량 함수가 이어 읽는 최대 쪽 수 — 서버 커서가 어긋나도 무한히 돌지 않는다. */
 const MAX_FOLLOW_PAGES = 100;
+export const TOO_LONG_MESSAGE = "목록이 너무 길어 끝까지 읽지 못했습니다. 범위를 좁혀 다시 시도하세요.";
 
 /**
  * 전량 함수(옛 계약)의 잘림 복구 — 첫 호출은 예전 경로 그대로(파라미터 없음)이고, 서버가 안전 상한에서
@@ -45,5 +46,7 @@ export async function collectAll<T>(fetchPage: (cursor: string | null) => Promis
     items.push(...next.items);
     cursor = next.nextCursor;
   }
+  // 안전 상한을 다 쓰고도 커서가 남았다 — 잘린 목록을 "전부"로 돌려주지 않는다(내보내기·이동 미리보기가 조용히 빠뜨림)
+  if (cursor !== null) throw new Error(TOO_LONG_MESSAGE);
   return items;
 }

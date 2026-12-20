@@ -99,7 +99,7 @@ export function TasksPage() {
             </li>
           ))}
         </SkeletonRegion>
-      ) : open.length === 0 ? (
+      ) : open.length === 0 && !openList.hasMore ? (
         <EmptyState
           media={<ListChecks size={32} aria-hidden="true" />}
           title="남은 작업이 없습니다"
@@ -118,7 +118,16 @@ export function TasksPage() {
         </>
       )}
 
-      {done && done.length > 0 ? (
+      {/* 완료 목록은 따로 읽는다 — 실패하면 조용히 사라지지 않고 그 자리에서 다시 시도한다 */}
+      {doneList.error !== null ? (
+        <div className="tasks-done">
+          <LoadErrorState
+            title="완료한 작업을 불러오지 못했습니다"
+            message={doneList.error}
+            onRetry={() => void doneList.reload()}
+          />
+        </div>
+      ) : done && (done.length > 0 || doneList.hasMore) ? (
         <div className="tasks-done">
           <button type="button" className="tasks-done-toggle" onClick={() => setShowDone((v) => !v)}>
             완료한 작업 {done.length}

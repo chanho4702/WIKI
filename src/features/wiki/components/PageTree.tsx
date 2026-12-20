@@ -485,7 +485,8 @@ export function PageTree({
                 />
               ) : null}
             </div>
-            {isExpanded && children.length > 0 ? renderNodes(children, page) : null}
+            {/* 첫 쪽이 권한 필터로 통째로 비어도 커서가 있으면 "더 보기"만 있는 가지로 그린다 */}
+            {isExpanded && (children.length > 0 || moreParents?.has(page.id)) ? renderNodes(children, page) : null}
           </>
         );
         return dragEnabled ? (
@@ -504,7 +505,7 @@ export function PageTree({
     </ul>
   );
 
-  if (roots.length === 0) {
+  if (roots.length === 0 && !(onLoadMore && moreParents?.has(""))) {
     return <p className="page-tree-empty">페이지 없음</p>;
   }
   return (

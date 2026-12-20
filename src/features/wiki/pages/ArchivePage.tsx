@@ -91,7 +91,7 @@ export function ArchivePage() {
           className="trash-table"
           headers={["이름", "보관한 사람", "보관한 날", "작업"]}
         />
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !archive.hasMore ? (
         <EmptyState
           title="보관한 문서가 없습니다"
           description="끝났지만 남겨 두고 싶은 문서를 페이지 메뉴에서 보관하면 여기에 모입니다."

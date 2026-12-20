@@ -77,7 +77,7 @@ export function LabelsPage() {
             <LoadErrorState title="문서를 불러오지 못했습니다" message={pagesLoad.error} onRetry={() => void pagesLoad.reload()} />
           ) : pages === null ? (
             <ListSkeleton label="문서 로딩 중" rows={4} media="icon" lines={1} className="labels-results" />
-          ) : pages.length === 0 ? (
+          ) : pages.length === 0 && !pagesLoad.hasMore ? (
             <EmptyState title="이 라벨이 붙은 문서가 없습니다" />
           ) : (
             <ul className="labels-results">

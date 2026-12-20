@@ -111,7 +111,7 @@ export function TrashPage() {
   };
 
   const handleEmpty = async () => {
-    if (!spaceId || items === null || items.length === 0) return;
+    if (!spaceId || items === null || (items.length === 0 && !trash.hasMore)) return;
     const ok = await ask({
       // 뒤쪽을 아직 안 읽었으면 개수를 말할 수 없다 — 비우기는 서버에서 휴지통 전체에 적용된다
       title: trash.hasMore ? "휴지통의 모든 항목을 영구 삭제할까요?" : `휴지통의 ${items.length}개 항목을 영구 삭제할까요?`,
@@ -139,7 +139,7 @@ export function TrashPage() {
             {space.name}에서 삭제한 문서입니다. 복원하면 원래 자리로 돌아갑니다.
           </p>
         </div>
-        {items !== null && items.length > 0 ? (
+        {items !== null && (items.length > 0 || trash.hasMore) ? (
           <Button variant="secondary" onClick={() => void handleEmpty()}>
             휴지통 비우기
           </Button>
@@ -159,7 +159,7 @@ export function TrashPage() {
           className="trash-table"
           headers={["이름", "삭제한 사람", "삭제한 시각", "작업"]}
         />
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !trash.hasMore ? (
         <EmptyState title="휴지통이 비어 있습니다" description="삭제한 문서가 여기에 보관됩니다." />
       ) : (
         <div className="trash-table-scroll">

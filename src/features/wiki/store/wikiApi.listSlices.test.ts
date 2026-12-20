@@ -57,6 +57,14 @@ describe("쪽 함수", () => {
 });
 
 describe("전량 함수의 잘림 복구", () => {
+  it("안전 상한을 다 쓰고도 커서가 남으면 잘린 목록을 돌려주지 않고 오류를 던진다", async () => {
+    const { collectAll, TOO_LONG_MESSAGE } = await import("./api/http");
+    let n = 0;
+    const endless = async () => ({ items: [n++], nextCursor: "again", truncated: false });
+    await expect(collectAll(endless)).rejects.toThrow(TOO_LONG_MESSAGE);
+    expect(n).toBe(101); // 첫 호출 + 이어 읽기 100번까지만
+  });
+
   it("첫 호출은 예전 경로 그대로, 잘려서 커서가 오면 상한 크기로 끝까지 이어 읽는다", async () => {
     const spy = vi.spyOn(client, "sharedApiFetch")
       .mockResolvedValueOnce(res(200, [node(1), node(2)], { "X-Next-Cursor": "c2", "X-Truncated": "true" }))

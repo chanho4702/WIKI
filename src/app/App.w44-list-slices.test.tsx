@@ -138,3 +138,43 @@ describe("스페이스 감사 — 쪽 단위", () => {
     expect(screen.queryByRole("button", { name: "더 보기" })).not.toBeInTheDocument();
   });
 });
+
+describe("빈 쪽·실패·늦은 응답(리뷰 반영)", () => {
+  const emptyWithCursor = <T,>() => ({ items: [] as T[], nextCursor: "next", truncated: false });
+
+  it("권한 필터로 빈 쪽만 와도 휴지통은 '비어 있음' 대신 더 보기를 보인다", async () => {
+    vi.spyOn(store, "listTrashSlice").mockImplementation(async () => emptyWithCursor());
+    renderApp("/spaces/sp1/trash");
+    expect(await screen.findByRole("button", { name: "더 보기" })).toBeInTheDocument();
+    expect(screen.queryByText("휴지통이 비어 있습니다")).not.toBeInTheDocument();
+  });
+
+  it("내 작업: 빈 쪽이어도 더 보기를 보이고, 완료 목록 실패는 그 자리에서 다시 시도한다", async () => {
+    const user = userEvent.setup();
+    let doneCalls = 0;
+    vi.spyOn(store, "listMyTasksSlice").mockImplementation(async (...args) => {
+      if (!args[0]) return emptyWithCursor();
+      doneCalls += 1;
+      if (doneCalls === 1) throw new Error("완료 목록을 읽지 못했습니다");
+      return { items: [], nextCursor: null, truncated: false };
+    });
+    renderApp("/tasks");
+
+    expect(await screen.findByText(/완료한 작업을 불러오지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByText("남은 작업이 없습니다")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "더 보기" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "다시 시도" }));
+    await vi.waitFor(() => expect(screen.queryByText(/완료한 작업을 불러오지 못했습니다/)).not.toBeInTheDocument());
+    expect(doneCalls).toBe(2);
+  });
+
+  it("최상위 첫 쪽이 비어도 커서가 있으면 '페이지 없음' 대신 최상위 더 보기를 보인다", async () => {
+    vi.spyOn(store, "listChildrenSlice").mockImplementation(async (...args) =>
+      args[1] === null ? emptyWithCursor() : { items: [], nextCursor: null, truncated: false });
+    renderApp("/spaces/sp1");
+    expect(await screen.findByRole("button", { name: "최상위 문서 더 보기" })).toBeInTheDocument();
+    expect(screen.queryByText("페이지 없음")).not.toBeInTheDocument();
+  });
+});
+

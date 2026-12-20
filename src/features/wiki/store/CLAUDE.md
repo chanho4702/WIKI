@@ -154,7 +154,8 @@
   화면의 "더 보기"(`lib/usePagedList` + `components/ListMoreFooter`, 트리는 `useSpaceTree`)가 쓴다. **전량 함수는 시그니처 그대로**이고
   (`listChildren`·`listDescendants`·`listSpaces`·`listTrash`·`listArchive`·`listMyTasks`·`listPagesWithLabel`·`listAttachments`) 첫 호출은
   예전 경로 그대로 — 서버가 잘라 커서를 주면 `api/http.ts`의 `collectAll`이 상한 크기로 끝까지 이어 읽는다(내보내기·이동처럼 전부가
-  필요한 호출자가 조용히 잘린 목록을 받지 않게). 옛 서버는 헤더가 없어 "끝·안 잘림"으로 읽힌다. 목업은 `mock/listing.ts`의
+  필요한 호출자가 조용히 잘린 목록을 받지 않게). 이어 읽기 상한(100쪽)을 다 쓰고도 커서가 남으면 잘린 목록을 돌려주지 않고
+한국어 오류를 던진다. 화면 쪽 목록은 빈 쪽을 몇 번(5) 저절로 넘겨 읽고, 그래도 비면 행 수와 무관하게 "더 보기"를 보인다. 옛 서버는 헤더가 없어 "끝·안 잘림"으로 읽힌다. 목업은 `mock/listing.ts`의
   `mockSlice`(커서 `m<오프셋>`, 깨진 커서 거부)로 같은 계약을 흉내 낸다. 감사는 `listAuditFeed(spaceId, {page,size,type,since})`
   (`audit/feed` → `{entries,page,size,total}`), 404(옛 서버)면 최신 100건 경로로 폴백하고 `legacy: true`·`truncated`(X-Truncated).
   댓글·리비전 전량(`listComments`·`listVersions`)은 화면이 이미 쪽 함수(`listCommentThreads`·`listVersionPage`)를 쓰므로 X-Truncated를 읽지 않는다.

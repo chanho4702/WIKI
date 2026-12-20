@@ -25,9 +25,30 @@ export interface PagedListState<T> {
  *
  * deps가 바뀌면 목록을 비우고 이전 요청의 늦은 응답(첫 쪽·더 보기 모두)을 버린다(`useLoad`와 같은 규칙).
  * **빈 쪽이어도 커서가 있으면 계속**이다 — 권한 필터로 한 쪽이 통째로 걸러질 수 있다(백엔드 ListSlice 계약).
+ * 빈 쪽은 몇 번까지 저절로 넘겨 읽고, 그래도 비면 화면이 행 수와 무관하게 "더 보기"를 보인다(`hasMore`).
  *
  * @param fetchPage cursor(null=첫 쪽)를 받아 한 쪽을 읽는다. null을 돌려주면 읽지 않는다(필수 입력이 없을 때).
  */
+/** 빈 쪽을 저절로 넘겨 읽는 최대 횟수 — 권한 필터로 한 쪽이 통째로 걸러져도 사용자가 빈 화면에서 "더 보기"를 누르지 않게 */
+const EMPTY_SLICE_FOLLOW = 5;
+
+/** 한 쪽을 읽고, 비었는데 커서가 있으면 몇 번 더 이어 읽는다(그래도 비면 커서와 함께 돌려준다). */
+async function readFilled<T>(
+  fetch: (cursor: string | null) => Promise<ListSlice<T>> | null,
+  first: Promise<ListSlice<T>>,
+  isCurrent: () => boolean,
+): Promise<ListSlice<T>> {
+  let slice = await first;
+  for (let round = 0; round < EMPTY_SLICE_FOLLOW && slice.items.length === 0 && slice.nextCursor !== null; round++) {
+    if (!isCurrent()) break;
+    const next = fetch(slice.nextCursor);
+    if (!next) break;
+    const following = await next;
+    slice = { ...following, truncated: slice.truncated || following.truncated };
+  }
+  return slice;
+}
+
 export function usePagedList<T>(
   fetchPage: (cursor: string | null) => Promise<ListSlice<T>> | null,
   deps: DependencyList,
@@ -47,10 +68,14 @@ export function usePagedList<T>(
     const gen = ++generation.current;
     setError(null);
     setMoreError(null);
+    // 진행 중이던 "더 보기"는 이 세대에서 버려진다 — 그 finally가 정리하지 못하니 여기서 푼다. 옛 커서도
+    // 거둔다: 새 첫 쪽이 오기 전에 옛 자리의 다음 쪽을 이어 붙이면 순서가 어긋난다.
+    setLoadingMore(false);
+    setCursor(null);
     const pending = fetchRef.current(null);
     if (!pending) return;
     try {
-      const slice = await pending;
+      const slice = await readFilled(fetchRef.current, pending, () => gen === generation.current);
       if (gen !== generation.current) return;
       setItemsState(slice.items);
       setCursor(slice.nextCursor);
@@ -81,7 +106,7 @@ export function usePagedList<T>(
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const slice = await pending;
+      const slice = await readFilled(fetchRef.current, pending, () => gen === generation.current);
       if (gen !== generation.current) return;
       setItemsState((prev) => [...(prev ?? []), ...slice.items]);
       setCursor(slice.nextCursor);

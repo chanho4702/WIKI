@@ -311,4 +311,77 @@ describe("넓은 폴더 쪽 읽기(WIKI-4)", () => {
     expect(result.current.expanded.has("folder")).toBe(true);
     expect(result.current.moreParents.has("folder")).toBe(false);
   });
+
+  it("최상위 문서가 루트 첫 쪽 뒤에 있으면 루트의 다음 쪽을 읽어 보이게 한다", async () => {
+    vi.mocked(listAncestors).mockResolvedValue([]); // 최상위 문서 — 조상 없음
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, parentId, query) => {
+      if (parentId !== null) return slice([]);
+      if (!query.cursor) return slice([node("r1")], "c1");
+      return slice([node("top-target")]);
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => result.current.reveal("top-target"));
+
+    expect(result.current.nodes.map((item) => item.id)).toContain("top-target");
+    expect(result.current.moreParents.has("")).toBe(false);
+  });
+
+  it("최상위 조상이 루트 첫 쪽 뒤에 있으면 루트부터 이어 읽어 조상과 대상을 함께 보인다", async () => {
+    vi.mocked(listAncestors).mockResolvedValue([node("late-folder")]);
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, parentId, query) => {
+      if (parentId === "late-folder") return slice([node("target", "late-folder")]);
+      if (!query.cursor) return slice([node("r1")], "c1");
+      return slice([node("late-folder")]);
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => result.current.reveal("target"));
+
+    expect(result.current.nodes.map((item) => item.id)).toEqual(expect.arrayContaining(["late-folder", "target"]));
+  });
+
+  it("깊은 링크 이어 읽기가 실패하면 같은 쪽을 다시 묻지 않고 멈춘다 — 커서는 남아 더 보기로 재시도", async () => {
+    vi.mocked(listAncestors).mockResolvedValue([node("folder")]);
+    let failures = 0;
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, parentId, query) => {
+      if (parentId === null) return slice([node("folder")]);
+      if (!query.cursor) return slice([node("x1", "folder")], "c1");
+      failures += 1;
+      throw new Error("요청이 너무 많습니다");
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => result.current.reveal("target"));
+
+    expect(failures).toBe(1);
+    expect(result.current.moreParents.has("folder")).toBe(true);
+    expect(result.current.loadingMore.has("folder")).toBe(false);
+  });
+
+  it("새로 고침이 진행 중인 더 보기를 대신해도 로딩 표시가 남지 않는다", async () => {
+    const pendingMore = deferred<ReturnType<typeof slice>>();
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, _p, query) => {
+      if (query.cursor === "c1") return pendingMore.promise;
+      return slice([node("a")], "c1");
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      void result.current.loadMore(null);
+    });
+    expect(result.current.loadingMore.has("")).toBe(true);
+    await act(async () => result.current.refresh());
+    await act(async () => {
+      pendingMore.resolve(slice([node("late")]));
+    });
+
+    expect(result.current.loadingMore.has("")).toBe(false);
+    expect(result.current.moreParents.has("")).toBe(true); // 새로 고침이 준 커서는 그대로
+  });
 });
+

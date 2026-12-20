@@ -76,6 +76,16 @@ export function useSpaceTree(spaceId: string | null): SpaceTree {
     if (generation.current === scope) setMoreParents(new Set(scope.cursors.keys()));
   }, []);
 
+  const clearLoadingMore = useCallback((scope: TreeGeneration, key: string) => {
+    if (generation.current !== scope) return;
+    setLoadingMore((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
   /** append=false면 그 부모 아래를 이 응답으로 갈아 끼운다(첫 쪽·새로 고침), true면 뒤에 붙인다("더 보기"). */
   const mergeNodes = useCallback((scope: TreeGeneration, parentKey: string, children: PageNode[], append = false) => {
     scope.loadedParents.add(parentKey);
@@ -132,10 +142,12 @@ export function useSpaceTree(spaceId: string | null): SpaceTree {
           scope.pendingChildren.delete(key);
           if (generation.current === scope && key === ROOT) setLoading(false);
         });
+      // 새로 고침이 진행 중이던 "더 보기"를 대신한다 — 밀려난 요청의 finally는 정리하지 않으므로 여기서 푼다
+      if (force && scope.pendingChildren.has(key)) clearLoadingMore(scope, key);
       scope.pendingChildren.set(key, request);
       return request;
     },
-    [mergeNodes, syncCursor],
+    [mergeNodes, syncCursor, clearLoadingMore],
   );
 
   /** 다음 쪽 — 같은 부모의 "더 보기"가 겹쳐 눌려도 한 번만 묻는다. */
@@ -155,19 +167,13 @@ export function useSpaceTree(spaceId: string | null): SpaceTree {
         .finally(() => {
           if (scope.pendingChildren.get(key) !== request) return;
           scope.pendingChildren.delete(key);
-          if (generation.current === scope) {
-            setLoadingMore((prev) => {
-              const next = new Set(prev);
-              next.delete(key);
-              return next;
-            });
-          }
+          clearLoadingMore(scope, key);
         });
       scope.pendingChildren.set(key, request);
       setLoadingMore((prev) => new Set(prev).add(key));
       return request;
     },
-    [mergeNodes, syncCursor],
+    [mergeNodes, syncCursor, clearLoadingMore],
   );
 
   // 스페이스가 바뀌면 처음부터 — 이전 스페이스의 노드가 남으면 남의 트리가 섞인다.
@@ -217,23 +223,40 @@ export function useSpaceTree(spaceId: string | null): SpaceTree {
     async (pageId: string) => {
       const scope = generation.current;
       if (!spaceId || scope?.spaceId !== spaceId) return;
-      const chain = await listAncestors(pageId).catch(() => [] as PageNode[]);
-      if (generation.current !== scope || chain.length === 0) return;
-      // 조상 id는 이미 모두 안다. 각 단계 응답을 기다리지 않고 필요한 가지를 함께 읽는다.
-      await Promise.all(chain.map((ancestor) => loadChildren(scope, ancestor.id)));
+      let chain: PageNode[];
+      try {
+        chain = await listAncestors(pageId);
+      } catch {
+        return; // 조상을 모르면 어디를 펼칠지도 모른다 — 루트를 무작정 뒤지지 않는다
+      }
       if (generation.current !== scope) return;
-      // 넓은 폴더의 뒤쪽에 있는 자리면 첫 쪽에 없다 — 다음 단계(또는 대상)가 보일 때까지 그 가지를 이어 읽는다.
-      await Promise.all(chain.map(async (ancestor, index) => {
-        const wanted = chain[index + 1]?.id ?? pageId;
+      /** 그 가지에서 wanted가 보일 때까지 다음 쪽을 읽는다. 실패하면 멈춘다(같은 쪽을 곧바로 다시 묻지 않는다 —
+       * 429 재시도까지 곱해진다). 커서는 남아 사용자가 "더 보기"로 다시 시도한다. */
+      const followUntil = async (key: string, parentId: string | null, wanted: string) => {
         for (
           let round = 0;
-          round < REVEAL_MAX_PAGES && !scope.knownIds.has(wanted) && scope.cursors.has(ancestor.id);
+          round < REVEAL_MAX_PAGES && !scope.knownIds.has(wanted) && scope.cursors.has(key);
           round++
         ) {
-          await loadMoreIn(scope, ancestor.id).catch(() => undefined);
+          try {
+            await loadMoreIn(scope, parentId);
+          } catch {
+            return;
+          }
           if (generation.current !== scope) return;
         }
-      }));
+      };
+      // 루트도 같다: 최상위 문서나 최상위 조상이 루트 첫 쪽 뒤에 있으면 루트의 다음 쪽을 읽어야 보인다.
+      // 루트 첫 쪽(진입 때 이미 요청 중)을 기다려 펼침을 늦추지 않도록 따로 돈다.
+      void loadChildren(scope, null)
+        .then(() => followUntil(ROOT, null, chain[0]?.id ?? pageId))
+        .catch(() => undefined);
+      // 조상 id는 이미 모두 안다. 각 단계 응답을 기다리지 않고 필요한 가지를 함께 읽는다.
+      await Promise.all(chain.map((ancestor) => loadChildren(scope, ancestor.id).catch(() => undefined)));
+      if (generation.current !== scope) return;
+      // 넓은 폴더의 뒤쪽에 있는 자리면 첫 쪽에 없다 — 다음 단계(또는 대상)가 보일 때까지 그 가지를 이어 읽는다.
+      await Promise.all(chain.map((ancestor, index) =>
+        followUntil(ancestor.id, ancestor.id, chain[index + 1]?.id ?? pageId)));
       if (generation.current !== scope) return;
       const next = new Set(scope.expanded);
       for (const ancestor of chain) next.add(ancestor.id);

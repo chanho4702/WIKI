@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@chanho/react";
 import type { AuditEntry, User } from "../store/types";
 import { listAuditFeed, listGrantAudit, listUsers } from "../store/wikiStore";
@@ -72,8 +72,14 @@ export function AuditSettings({ spaceId }: { spaceId: string }) {
   const [users, setUsers] = useState<User[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
+  /**
+   * 요청 세대 — 스페이스가 바뀌거나 다시 읽을 때마다 오른다. 응답은 자기 세대일 때만 반영한다(클로저의 spaceId끼리
+   * 비교하면 같은 렌더의 값이라 바뀐 것을 못 잡는다 — 남의 스페이스 기록이 이어 붙는다).
+   */
+  const generation = useRef(0);
 
   const reload = useCallback(async () => {
+    const gen = ++generation.current;
     try {
       /*
        * 두 원장을 함께 읽어 시각순으로 합친다.
@@ -85,10 +91,12 @@ export function AuditSettings({ spaceId }: { spaceId: string }) {
         listAuditFeed(spaceId, { page: 0, size: AUDIT_PAGE_SIZE }),
         listGrantAudit(spaceId).catch(() => [] as AuditEntry[]),
       ]);
+      if (gen !== generation.current) return;
       const more = !wiki.legacy && (wiki.page + 1) * wiki.size < wiki.total;
       setLoaded({ wiki: wiki.entries, grants, nextPage: more ? wiki.page + 1 : null, truncated: wiki.truncated });
       setError(null);
     } catch (reason) {
+      if (gen !== generation.current) return;
       setLoaded({ wiki: [], grants: [], nextPage: null, truncated: false });
       setError(reason instanceof Error ? reason.message : String(reason));
     }
@@ -96,18 +104,20 @@ export function AuditSettings({ spaceId }: { spaceId: string }) {
 
   useEffect(() => {
     setLoaded(null);
+    setLoadingMore(false);
+    setMoreError(null);
     void reload();
     void listUsers().then(setUsers).catch(() => setUsers([]));
   }, [reload]);
 
   const loadMore = async () => {
     if (!loaded || loaded.nextPage === null || loadingMore) return;
-    const requested = spaceId;
+    const gen = generation.current;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const wiki = await listAuditFeed(spaceId, { page: loaded.nextPage, size: AUDIT_PAGE_SIZE });
-      if (requested !== spaceId) return;
+      if (gen !== generation.current) return;
       const more = (wiki.page + 1) * wiki.size < wiki.total && wiki.entries.length > 0;
       setLoaded((prev) => prev && {
         ...prev,
@@ -116,9 +126,9 @@ export function AuditSettings({ spaceId }: { spaceId: string }) {
         nextPage: more ? wiki.page + 1 : null,
       });
     } catch (reason) {
-      setMoreError(reason instanceof Error ? reason.message : String(reason));
+      if (gen === generation.current) setMoreError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setLoadingMore(false);
+      if (gen === generation.current) setLoadingMore(false);
     }
   };
 
