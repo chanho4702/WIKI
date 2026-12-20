@@ -9498,3 +9498,45 @@ a.page-view-owner:hover {
   font-size: var(--chanho-font-size-75);
   white-space: nowrap;
 }
+
+/* 댓글 입력칸(WIKI-4) — 간단 서식 버튼 줄 + DS TextArea. 멘션 목록은 편집기와 같은 SuggestionPopup */
+.comment-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-50);
+}
+.comment-field-toolbar {
+  display: flex;
+  gap: var(--chanho-space-25);
+}
+.comment-field--hidden-label > div > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* 댓글 본문 보기 — MarkdownView를 댓글 밀도로 줄인다(첫·끝 문단 여백 제거) */
+.comment-markdown > :first-child,
+.comment-markdown .markdown-body > :first-child {
+  margin-top: 0;
+}
+.comment-markdown > :last-child,
+.comment-markdown .markdown-body > :last-child {
+  margin-bottom: 0;
+}
+.inline-comment-message-actions {
+  display: inline-flex;
+  gap: var(--chanho-space-25);
+  margin-left: auto;
+}
+.inline-comment-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-100);
+}
+/* 마크다운 블록 사이 개행 텍스트가 pre-wrap으로 빈 줄이 되지 않게 */
+.comment-markdown {
+  white-space: normal;
+}

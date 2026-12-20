@@ -3,17 +3,9 @@ import Suggestion from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
 import type { User } from "../../store/types";
 import { USER_MENTION_NAME, sanitizeMentionName } from "./userMention";
+import { filterMentionCandidates } from "../../lib/userMention";
 
-const MAX_SUGGESTIONS = 8;
-
-/** 이름 부분일치 — 링크 라벨을 깨뜨리는 이름([, ], 개행)은 후보에서 제외한다. */
-export function filterMentionCandidates(users: User[], query: string): User[] {
-  const q = query.toLowerCase();
-  return users
-    .filter((u) => !/[[\]\n]/.test(u.name))
-    .filter((u) => u.name.toLowerCase().includes(q))
-    .slice(0, MAX_SUGGESTIONS);
-}
+export { filterMentionCandidates };
 
 export interface UserMentionSuggestionOptions {
   getUsers: () => User[];

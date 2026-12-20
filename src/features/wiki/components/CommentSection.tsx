@@ -5,7 +5,6 @@ import {
   Button,
   Comment as CommentBlock,
   ConfirmDialog,
-  TextArea,
   useToast,
 } from "@chanho/react";
 import type { CommentAction } from "@chanho/react";
@@ -25,6 +24,8 @@ import { byCreatedAsc } from "../lib/commentOrder";
 import { ReactionBar } from "./ReactionBar";
 import { useReadOnly } from "../lib/readOnly";
 import { PersonLink } from "./PersonLink";
+import { CommentField } from "./CommentField";
+import { MarkdownView } from "./MarkdownView";
 
 export interface CommentSectionProps {
   pageId: string;
@@ -380,12 +381,14 @@ export function CommentSection({ pageId, users }: CommentSectionProps) {
         >
           {editing ? (
             <div className="comment-edit">
-              <TextArea
+              <CommentField
                 label="코멘트 수정"
+                hideLabel
                 rows={2}
                 value={editDraft}
+                users={users}
                 autoFocus
-                onChange={(e) => setEditDraft(e.target.value)}
+                onChange={setEditDraft}
                 onKeyDown={(e) => {
                   submitOnCtrlEnter(e);
                   if (e.key === "Escape") setEditingId(null);
@@ -402,7 +405,10 @@ export function CommentSection({ pageId, users }: CommentSectionProps) {
             </div>
           ) : (
             <>
-              <span data-testid="comment-body">{comment.body}</span>
+              {/* 댓글 본문은 마크다운(서식·멘션 칩) — 보기 렌더는 raw HTML을 그리지 않는다 */}
+              <div className="comment-markdown" data-testid="comment-body">
+                <MarkdownView markdown={comment.body} />
+              </div>
               {readOnly ? null : (
                 <ReactionBar
                   label="댓글 리액션"
@@ -427,13 +433,15 @@ export function CommentSection({ pageId, users }: CommentSectionProps) {
           <form className="comment-composer comment-composer--reply" onSubmit={handleReplySubmit}>
             <Avatar name={me?.name ?? "나"} size="small" />
             <div className="comment-composer-main">
-              <TextArea
+              <CommentField
                 label="답글 작성"
+                hideLabel
                 rows={2}
                 placeholder={`${name}님에게 답글 남기기`}
                 value={replyDraft}
+                users={users}
                 autoFocus
-                onChange={(e) => setReplyDraft(e.target.value)}
+                onChange={setReplyDraft}
                 onKeyDown={(e) => {
                   submitOnCtrlEnter(e);
                   if (e.key === "Escape") setReplyTo(null);
@@ -490,14 +498,17 @@ export function CommentSection({ pageId, users }: CommentSectionProps) {
       >
         <Avatar name={me?.name ?? "나"} size="small" />
         <div className="comment-composer-main">
-          <TextArea
-            ref={composerRef}
+          <CommentField
+            textareaRef={composerRef}
             label="코멘트 작성"
+            hideLabel
+            showToolbar={composerExpanded}
             rows={composerExpanded ? 3 : 1}
-            placeholder="코멘트를 남겨보세요"
+            placeholder="코멘트를 남겨보세요 — @로 사람 언급"
             value={draft}
+            users={users}
             onFocus={() => setComposerActive(true)}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={setDraft}
             onKeyDown={submitOnCtrlEnter}
           />
           {composerExpanded ? (

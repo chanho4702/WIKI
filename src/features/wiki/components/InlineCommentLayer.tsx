@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
-import { Avatar, Button, TextArea, useToast } from "@chanho/react";
-import { Check, MessageSquare, RotateCcw, X } from "lucide-react";
+import { Avatar, Button, ConfirmDialog, useToast } from "@chanho/react";
+import { Check, MessageSquare, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import type { Comment, CommentAnchor, CommentThreadPage, User } from "../store/types";
-import { addComment, listCommentThreads, setCommentResolved } from "../store/wikiStore";
+import {
+  addComment,
+  deleteComment,
+  getCurrentUser,
+  listCommentThreads,
+  setCommentResolved,
+  updateComment,
+} from "../store/wikiStore";
 import { anchorFromSelection, applyHighlights, clearHighlights } from "../lib/inlineAnchors";
 import { formatCommentTime } from "./CommentSection";
 import { useReadOnly } from "../lib/readOnly";
 import { PersonLink } from "./PersonLink";
+import { CommentField } from "./CommentField";
+import { MarkdownView } from "./MarkdownView";
 
 /**
  * 인라인 댓글(W23) — 컨플루언스식 본문 하이라이트 대화.
@@ -66,6 +75,18 @@ export function InlineCommentLayer({
   const [showResolved, setShowResolved] = useState(false);
   const [busy, setBusy] = useState(false);
   const draftRef = useRef<HTMLTextAreaElement>(null);
+  const [me, setMe] = useState<User | null>(null);
+  /** 고치는 중인 댓글(WIKI-4) — 본인 댓글만. 서버가 최종 판정한다(본인만 수정, 삭제는 본인·스페이스 관리자). */
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Comment | null>(null);
+
+  useEffect(() => {
+    // 익명(읽기 전용) 인스턴스는 /api/me를 부르지 않는다 — CommentSection과 같은 규칙
+    if (readOnly) return;
+    void getCurrentUser()
+      .then(setMe)
+      .catch(() => setMe(null));
+  }, [readOnly]);
 
   /** 문서가 바뀐 뒤 늦게 도착한 이전 문서의 스레드를 칠하지 않게 */
   const loadedFor = useRef(pageId);
@@ -247,6 +268,40 @@ export function InlineCommentLayer({
   const close = () => {
     setTarget(null);
     setDraft("");
+    setEditing(null);
+  };
+
+  const saveEdit = async () => {
+    if (!editing || !editing.draft.trim()) return;
+    setBusy(true);
+    try {
+      await updateComment(editing.id, editing.draft.trim());
+      setEditing(null);
+      await reload();
+      toast({ title: "댓글을 수정했습니다", appearance: "success" });
+    } catch (e) {
+      toast({ title: "댓글 수정 실패", description: e instanceof Error ? e.message : String(e), appearance: "danger" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    const doomed = pendingDelete;
+    setBusy(true);
+    try {
+      await deleteComment(doomed.id);
+      setPendingDelete(null);
+      // 스레드 첫 댓글을 지우면 답글까지 사라진다 — 열어 둔 상자도 닫는다
+      if (doomed.parentId === null && target?.kind === "thread" && target.threadId === doomed.id) close();
+      await reload();
+      toast({ title: "댓글을 삭제했습니다", appearance: "success" });
+    } catch (e) {
+      toast({ title: "댓글 삭제 실패", description: e instanceof Error ? e.message : String(e), appearance: "danger" });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submit = async () => {
@@ -296,9 +351,61 @@ export function InlineCommentLayer({
           <Avatar name={nameOf(comment)} color="auto" size="small" aria-hidden="true" />
           <strong>{nameOf(comment)}</strong>
         </PersonLink>
-        <span>{formatCommentTime(comment.createdAt)}</span>
+        <span>{formatCommentTime(comment.createdAt) + (comment.updatedAt ? " (수정됨)" : "")}</span>
+        {!readOnly && me !== null && comment.authorId === me.id && editing?.id !== comment.id ? (
+          <span className="inline-comment-message-actions">
+            <Button
+              size="small"
+              variant="subtle"
+              iconOnly
+              aria-label="댓글 수정"
+              disabled={busy}
+              onClick={() => setEditing({ id: comment.id, draft: comment.body })}
+            >
+              <Pencil size={14} aria-hidden="true" />
+            </Button>
+            <Button
+              size="small"
+              variant="subtle"
+              iconOnly
+              aria-label="댓글 삭제"
+              disabled={busy}
+              onClick={() => setPendingDelete(comment)}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+            </Button>
+          </span>
+        ) : null}
       </div>
-      <p className="inline-comment-body">{comment.body}</p>
+      {editing?.id === comment.id ? (
+        <div className="inline-comment-edit">
+          <CommentField
+            label="댓글 수정"
+            hideLabel
+            value={editing.draft}
+            users={users}
+            autoFocus
+            onChange={(next) => setEditing({ id: comment.id, draft: next })}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                void saveEdit();
+              }
+              if (e.key === "Escape") setEditing(null);
+            }}
+          />
+          <div className="inline-comment-box-actions">
+            <Button size="small" disabled={busy || !editing.draft.trim()} onClick={() => void saveEdit()}>
+              저장
+            </Button>
+            <Button size="small" variant="subtle" onClick={() => setEditing(null)}>
+              취소
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <CommentBody body={comment.body} />
+      )}
     </li>
   );
 
@@ -353,12 +460,19 @@ export function InlineCommentLayer({
               void submit();
             }}
           >
-            <TextArea
-              ref={draftRef}
+            <CommentField
+              textareaRef={draftRef}
               label={target?.kind === "compose" ? "선택한 구간에 댓글" : "답글"}
               value={draft}
               rows={2}
-              onChange={(e) => setDraft(e.target.value)}
+              users={users}
+              onChange={setDraft}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
             />
             <div className="inline-comment-box-actions">
               <Button type="submit" size="small" disabled={busy || !draft.trim()}>
@@ -404,7 +518,7 @@ export function InlineCommentLayer({
                     본문이 바뀌어 이 구간을 찾을 수 없습니다
                   </span>
                   <blockquote className="inline-comment-quote">{thread.anchorQuote}</blockquote>
-                  <p className="inline-comment-body">{thread.body}</p>
+                  <CommentBody body={thread.body} />
                   {readOnly ? null : (
                     <Button
                       size="small"
@@ -431,7 +545,7 @@ export function InlineCommentLayer({
                   {resolvedThreads.map((thread) => (
                     <li key={thread.id} className="inline-comment-resolved">
                       <blockquote className="inline-comment-quote">{thread.anchorQuote}</blockquote>
-                      <p className="inline-comment-body">{thread.body}</p>
+                      <CommentBody body={thread.body} />
                       {readOnly ? null : (
                         <Button
                           size="small"
@@ -451,6 +565,34 @@ export function InlineCommentLayer({
           ) : null}
         </section>
       ) : null}
+      {readOnly ? null : (
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          onOpenChange={(open) => {
+            if (!open) setPendingDelete(null);
+          }}
+          title="댓글 삭제"
+          description={
+            pendingDelete?.parentId === null
+              ? "이 대화의 첫 댓글을 지우면 답글도 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다."
+              : "댓글을 삭제합니다. 이 작업은 되돌릴 수 없습니다."
+          }
+          confirmLabel="삭제"
+          cancelLabel="취소"
+          danger
+          loading={busy}
+          onConfirm={() => void confirmDelete()}
+        />
+      )}
     </>
+  );
+}
+
+/** 댓글 본문 보기 — 하단 댓글과 같은 마크다운 렌더(서식·멘션 칩, raw HTML 없음) */
+function CommentBody({ body }: { body: string }) {
+  return (
+    <div className="inline-comment-body comment-markdown">
+      <MarkdownView markdown={body} />
+    </div>
   );
 }
