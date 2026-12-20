@@ -1,9 +1,15 @@
 // 별표·최근 방문·내 작업·리액션 목업.
 import { CURRENT_USER_ID } from "../../../../mock/users";
 import { type ParsedTask, parseTasks, toggleTaskLine } from "../../lib/tasks";
-import { type FeedPageRow, type MyTask, type Page, type PersonPageRow, REACTION_EMOJIS, type ReactionSummary, type StarredPageRow, type WikiData } from "../types";
+import { type FeedPageRow, type ListSlice, type MyTask, type SliceQuery, type Page, type PersonPageRow, REACTION_EMOJIS, type ReactionSummary, type StarredPageRow, type WikiData } from "../types";
 import { canSeePage, load, persist, requireWritable } from "./db";
 import { updatePage } from "./pages";
+import { mockSlice } from "./listing";
+
+/** 내 작업 한 쪽(WIKI-4) — 서버 기본 50·최대 200. */
+export async function listMyTasksSlice(done: boolean, query: SliceQuery): Promise<ListSlice<MyTask>> {
+  return mockSlice(await listMyTasks(done), query, 50, 200);
+}
 
 export async function listMyTasks(done: boolean): Promise<MyTask[]> {
   const data = load();

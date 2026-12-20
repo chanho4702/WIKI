@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router";
 import { Button, EmptyState, useToast } from "@chanho/react";
 import { FileText, Folder, RotateCcw, Trash2 } from "lucide-react";
 import type { TrashItem, User } from "../store/types";
-import { emptyTrash, listTrash, listUsers, purgePage, restorePage } from "../store/wikiStore";
+import { emptyTrash, listTrashSlice, listUsers, purgePage, restorePage } from "../store/wikiStore";
 import type { WikiOutletContext } from "../components/wikiContext";
 import { displayUserName } from "../lib/userName";
 import { useConfirm } from "../lib/useConfirm";
 import { contentPathIn } from "../lib/contentPath";
 import { TableSkeleton } from "../components/WikiSkeleton";
+import { usePagedList } from "../lib/usePagedList";
+import { ListMoreFooter } from "../components/ListMoreFooter";
+
+/** 한 번에 읽는 휴지통 묶음 수(서버 기본 50·최대 200). */
+const TRASH_PAGE = 50;
 
 /** "2026년 8월 28일 21:04" — 휴지통은 "언제 버렸는지"가 판단 근거라 시각까지 보여준다. */
 function formatDeletedAt(iso: string): string {
@@ -37,26 +42,17 @@ export function TrashPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { space, reloadPages } = useOutletContext<WikiOutletContext>();
-  const [items, setItems] = useState<TrashItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 쪽 목록(WIKI-4) — 옛 서버는 커서가 없어 예전처럼 한 번에 전부다
+  const trash = usePagedList(
+    (cursor) => (spaceId ? listTrashSlice(spaceId, { cursor, limit: TRASH_PAGE }) : null),
+    [spaceId],
+  );
+  const { items, error, reload } = trash;
   const [users, setUsers] = useState<User[]>([]);
   // 같은 TrashPage가 다른 스페이스 휴지통으로 재사용된다 — 스페이스가 바뀌면 묻던 영구 삭제를 거절로 닫는다
   const { ask, dialog: confirmDialog } = useConfirm(spaceId);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    if (!spaceId) return;
-    setError(null);
-    try {
-      setItems(await listTrash(spaceId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [spaceId]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
   // 이름은 부가 정보 — 디렉터리를 못 읽으면 `사용자 #id`로 보이고 목록은 그대로 쓴다
   useEffect(() => {
     let cancelled = false;
@@ -117,7 +113,8 @@ export function TrashPage() {
   const handleEmpty = async () => {
     if (!spaceId || items === null || items.length === 0) return;
     const ok = await ask({
-      title: `휴지통의 ${items.length}개 항목을 영구 삭제할까요?`,
+      // 뒤쪽을 아직 안 읽었으면 개수를 말할 수 없다 — 비우기는 서버에서 휴지통 전체에 적용된다
+      title: trash.hasMore ? "휴지통의 모든 항목을 영구 삭제할까요?" : `휴지통의 ${items.length}개 항목을 영구 삭제할까요?`,
       description: "되돌릴 수 없습니다.",
       confirmLabel: "휴지통 비우기",
       danger: true,
@@ -221,6 +218,13 @@ export function TrashPage() {
               ))}
             </tbody>
           </table>
+          <ListMoreFooter
+            hasMore={trash.hasMore}
+            loadingMore={trash.loadingMore}
+            moreError={trash.moreError}
+            truncated={trash.truncated}
+            onMore={() => void trash.loadMore()}
+          />
         </div>
       )}
     </div>

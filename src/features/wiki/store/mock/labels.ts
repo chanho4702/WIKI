@@ -1,7 +1,8 @@
 // 라벨·백링크(W21-2) 목업.
 import { WIKI_LINK_SOURCE } from "../../lib/wikiLinks";
-import type { LabelCount, Page } from "../types";
+import type { LabelCount, ListSlice, Page, SliceQuery } from "../types";
 import { canSeePage, clone, load, persist, requireWritable } from "./db";
+import { mockSlice } from "./listing";
 
 /** 백엔드 PageLabel.normalize와 같은 규칙 — 앞뒤 공백 제거 + 소문자 + 내부 공백은 하이픈. */
 export function normalizeLabel(raw: string): string {
@@ -70,6 +71,16 @@ export async function listPagesWithLabel(spaceId: string, name: string): Promise
   return data.pages
     .filter((p) => p.spaceId === spaceId && (data.labels?.[p.id] ?? []).includes(target) && canSeePage(data, p))
     .map(clone);
+}
+
+/** 라벨별 페이지 한 쪽(WIKI-4) — 서버처럼 페이지 id 순, 기본 100·최대 500. */
+export async function listPagesWithLabelSlice(
+  spaceId: string,
+  name: string,
+  query: SliceQuery,
+): Promise<ListSlice<Page>> {
+  const all = await listPagesWithLabel(spaceId, name);
+  return mockSlice(all, query, 100, 500);
 }
 
 /**

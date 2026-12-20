@@ -27,6 +27,7 @@ export {
   type MarkdownImportResult,
 } from "./model/pages";
 export type { Space, SpaceGrant } from "./model/spaces";
+export type { ListSlice, SliceQuery, AuditFeedQuery, AuditFeedResult } from "./model/listing";
 export {
   REACTION_EMOJIS,
   type CommentKind,

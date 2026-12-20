@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button, SkeletonText, useToast } from "@chanho/react";
 import { Download, History, Paperclip, RotateCcw, Trash2 } from "lucide-react";
 import type { Attachment, AttachmentVersion } from "../store/types";
@@ -7,7 +7,7 @@ import {
   attachmentVersionUrl,
   deleteAttachment,
   listAttachmentVersions,
-  listAttachments,
+  listAttachmentsSlice,
   restoreAttachmentVersion,
   uploadAttachment,
 } from "../store/wikiStore";
@@ -16,6 +16,11 @@ import { bodyReferencesAttachment, formatFileSize } from "../lib/attachmentLink"
 import { downloadAttachment } from "./AttachmentChip";
 import { SkeletonRegion } from "./WikiSkeleton";
 import { useConfirm } from "../lib/useConfirm";
+import { usePagedList } from "../lib/usePagedList";
+import { ListMoreFooter } from "./ListMoreFooter";
+
+/** 한 번에 읽는 첨부 수(서버 기본 100·최대 500). */
+const ATTACHMENTS_PAGE = 100;
 
 /**
  * 페이지 첨부파일(W21-3) — 컨플루언스의 첨부 탭에 해당한다.
@@ -30,24 +35,20 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
   const toast = useToast();
   // 문서를 옮겨 가면(보기 화면 재사용) 묻던 첨부 삭제를 거절로 닫는다
   const { ask, dialog: confirmDialog } = useConfirm(pageId);
-  const [items, setItems] = useState<Attachment[] | null>(null);
+  // 쪽 목록(WIKI-4) — 옛 서버는 커서 없이 전부다
+  const attachments = usePagedList(
+    (cursor) => listAttachmentsSlice(pageId, { cursor, limit: ATTACHMENTS_PAGE }),
+    [pageId],
+  );
+  // 첨부를 못 읽는다고 본문 화면을 막지 않는다 — 실패는 빈 목록(올리기는 그대로 열어 둔다)
+  const items = attachments.error !== null ? [] : attachments.items;
+  const reload = attachments.reload;
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   /** 이력을 펼친 첨부. 목록을 그릴 때마다 전부 조회하면 안 여는 사람도 비용을 낸다. */
   const [openHistory, setOpenHistory] = useState<string | null>(null);
   const [versions, setVersions] = useState<AttachmentVersion[] | null>(null);
 
-  const reload = useCallback(async () => {
-    try {
-      setItems(await listAttachments(pageId));
-    } catch {
-      setItems([]); // 첨부를 못 읽는다고 본문 화면을 막지 않는다
-    }
-  }, [pageId]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
 
   const upload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -134,7 +135,7 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
       <div className="page-attachments-head">
         <h2 className="page-attachments-title">
           <Paperclip size={16} aria-hidden="true" />
-          첨부파일 {items.length > 0 ? `(${items.length})` : ""}
+          첨부파일 {items.length > 0 ? `(${items.length}${attachments.hasMore ? "+" : ""})` : ""}
         </h2>
         {/* 읽기 전용에서는 내려받기만 남는다 — 업로드·삭제·되돌리기는 전부 쓰기다 */}
         {readOnly ? null : (
@@ -245,6 +246,13 @@ export function PageAttachments({ pageId, body }: { pageId: string; body: string
           ))}
         </ul>
       )}
+      <ListMoreFooter
+        hasMore={attachments.hasMore}
+        loadingMore={attachments.loadingMore}
+        moreError={attachments.moreError}
+        truncated={attachments.truncated}
+        onMore={() => void attachments.loadMore()}
+      />
     </section>
   );
 }

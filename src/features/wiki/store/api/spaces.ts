@@ -2,11 +2,18 @@
 import { sharedApiFetch } from "../apiClient";
 import { mapSpace, toBackendId } from "../mapping";
 import type { Space, SpaceGrant } from "../types";
-import { json } from "./http";
+import { collectAll, json, jsonSlice, withSlice } from "./http";
 
+/** 스페이스 쪽 크기 상한(백엔드 SpaceController). */
+const SPACES_MAX_LIMIT = 500;
+
+/** 전량 — 앱 셸·이동 대화상자·검색 필터가 "모든 스페이스"를 쓴다. 안전 상한에서 잘리면 커서로 이어 읽는다(WIKI-4). */
 export async function listSpaces(): Promise<Space[]> {
-  const dtos = await json<Parameters<typeof mapSpace>[0][]>(await sharedApiFetch("/api/wiki/spaces"));
-  return dtos.map(mapSpace);
+  return collectAll(async (cursor) => {
+    const slice = await jsonSlice<Parameters<typeof mapSpace>[0]>(
+      await sharedApiFetch(withSlice("/api/wiki/spaces", cursor ? { cursor, limit: SPACES_MAX_LIMIT } : undefined)));
+    return { ...slice, items: slice.items.map(mapSpace) };
+  });
 }
 
 export async function createSpace(input: { key: string; name: string }): Promise<Space> {

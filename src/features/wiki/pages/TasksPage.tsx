@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { EmptyState, PageHeader, Skeleton } from "@chanho/react";
 import { ListChecks } from "lucide-react";
 import type { MyTask } from "../store/types";
-import { listMyTasks, setTaskDone } from "../store/wikiStore";
+import { listMyTasksSlice, setTaskDone } from "../store/wikiStore";
 import { useToast } from "@chanho/react";
 import { SkeletonLine, SkeletonRegion } from "../components/WikiSkeleton";
+import { usePagedList } from "../lib/usePagedList";
+import { ListMoreFooter } from "../components/ListMoreFooter";
+import { LoadErrorState } from "../components/LoadErrorState";
+
+/** 한 번에 읽는 작업 수(서버 기본 50·최대 200). */
+const TASKS_PAGE = 50;
 
 /**
  * 내 작업(`/tasks`, W23) — 담당자가 나인 체크박스 항목을 문서를 가로질러 모은다.
@@ -15,26 +21,17 @@ import { SkeletonLine, SkeletonRegion } from "../components/WikiSkeleton";
  */
 export function TasksPage() {
   const toast = useToast();
-  const [open, setOpen] = useState<MyTask[] | null>(null);
-  const [done, setDone] = useState<MyTask[] | null>(null);
+  // 쪽 목록(WIKI-4) — 남은·완료 작업을 따로 쪽으로 읽는다. 옛 서버는 커서 없이 전부다.
+  const openList = usePagedList((cursor) => listMyTasksSlice(false, { cursor, limit: TASKS_PAGE }), []);
+  const doneList = usePagedList((cursor) => listMyTasksSlice(true, { cursor, limit: TASKS_PAGE }), []);
+  const open = openList.items;
+  const done = doneList.items;
   const [showDone, setShowDone] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    try {
-      const [o, d] = await Promise.all([listMyTasks(false), listMyTasks(true)]);
-      setOpen(o);
-      setDone(d);
-    } catch (e) {
-      toast({ title: e instanceof Error ? e.message : String(e), appearance: "danger" });
-      setOpen([]);
-      setDone([]);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const reload = async () => {
+    await Promise.all([openList.reload(), doneList.reload()]);
+  };
 
   const toggle = async (task: MyTask, next: boolean) => {
     const key = `${task.pageId}:${task.lineNo}`;
@@ -90,7 +87,9 @@ export function TasksPage() {
         문서의 체크박스 항목 중 나를 멘션한 것입니다. 여기서 체크하면 그 문서가 함께 바뀝니다.
       </p>
 
-      {open === null ? (
+      {openList.error !== null ? (
+        <LoadErrorState title="작업을 불러오지 못했습니다" message={openList.error} onRetry={() => void openList.reload()} />
+      ) : open === null ? (
         <SkeletonRegion label="작업 불러오는 중" as="ul" className="task-list">
           {["48%", "62%", "40%", "55%"].map((width, i) => (
             <li key={i} className="task-item">
@@ -107,15 +106,36 @@ export function TasksPage() {
           description="체크박스 항목에 @이름을 넣으면 그 사람의 작업이 됩니다. 날짜를 붙이면 기한이 됩니다."
         />
       ) : (
-        renderList(open, "남은 작업")
+        <>
+          {renderList(open, "남은 작업")}
+          <ListMoreFooter
+            hasMore={openList.hasMore}
+            loadingMore={openList.loadingMore}
+            moreError={openList.moreError}
+            truncated={openList.truncated}
+            onMore={() => void openList.loadMore()}
+          />
+        </>
       )}
 
       {done && done.length > 0 ? (
         <div className="tasks-done">
           <button type="button" className="tasks-done-toggle" onClick={() => setShowDone((v) => !v)}>
-            완료한 작업 {done.length}개 {showDone ? "숨기기" : "보기"}
+            완료한 작업 {done.length}
+            {doneList.hasMore ? "+" : ""}개 {showDone ? "숨기기" : "보기"}
           </button>
-          {showDone ? renderList(done, "완료한 작업") : null}
+          {showDone ? (
+            <>
+              {renderList(done, "완료한 작업")}
+              <ListMoreFooter
+                hasMore={doneList.hasMore}
+                loadingMore={doneList.loadingMore}
+                moreError={doneList.moreError}
+                truncated={doneList.truncated}
+                onMore={() => void doneList.loadMore()}
+              />
+            </>
+          ) : null}
         </div>
       ) : null}
     </section>

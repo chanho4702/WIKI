@@ -1,8 +1,8 @@
 // 별표·최근 방문·내 작업·리액션(백엔드 어댑터).
 import { sharedApiFetch } from "../apiClient";
 import { type TreeItemDto, mapPageTree, toBackendId, toClientId } from "../mapping";
-import type { FeedPageRow, MyTask, PersonPageRow, ReactionSummary, StarredPageRow, StarsSnapshot } from "../types";
-import { json } from "./http";
+import type { FeedPageRow, ListSlice, MyTask, SliceQuery, PersonPageRow, ReactionSummary, StarredPageRow, StarsSnapshot } from "../types";
+import { collectAll, json, jsonSlice, withSlice } from "./http";
 
 interface StarRowDto {
   page: TreeItemDto;
@@ -144,9 +144,22 @@ function mapTask(t: TaskDto): MyTask {
   };
 }
 
+/** 내 작업 쪽 크기 상한(백엔드 TaskController). */
+const TASKS_MAX_LIMIT = 200;
+
+async function taskSlice(path: string): Promise<ListSlice<MyTask>> {
+  const slice = await jsonSlice<TaskDto>(await sharedApiFetch(path));
+  return { ...slice, items: slice.items.map(mapTask) };
+}
+
 export async function listMyTasks(done: boolean): Promise<MyTask[]> {
-  const rows = await json<TaskDto[]>(await sharedApiFetch(`/api/wiki/tasks/mine?done=${done}`));
-  return rows.map(mapTask);
+  const path = `/api/wiki/tasks/mine?done=${done}`;
+  return collectAll((cursor) => taskSlice(withSlice(path, cursor ? { cursor, limit: TASKS_MAX_LIMIT } : undefined)));
+}
+
+/** 내 작업 한 쪽(WIKI-4) — 작업 화면의 "더 보기". */
+export async function listMyTasksSlice(done: boolean, query: SliceQuery): Promise<ListSlice<MyTask>> {
+  return taskSlice(withSlice(`/api/wiki/tasks/mine?done=${done}`, query));
 }
 
 /**

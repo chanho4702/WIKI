@@ -579,6 +579,11 @@ export function GlobalSidebar({ spaces, space, tree, reloadPages, onCreateSpace,
                   // 읽기 전용이면 드래그 이동·행 생성 진입점을 아예 넘기지 않는다(PageTree 계약).
                   onMoved={readOnly ? undefined : reloadPages}
                   onCreateChild={readOnly ? undefined : createContent}
+                  moreParents={tree.moreParents}
+                  loadingMore={tree.loadingMore}
+                  onLoadMore={(parentId) =>
+                    void tree.loadMore(parentId).catch((e: unknown) =>
+                      toast({ title: e instanceof Error ? e.message : String(e), appearance: "danger" }))}
                 />
               )}
             </section>

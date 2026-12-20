@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "./testUtils";
 import * as store from "../features/wiki/store/wikiStore";
-import type { Page } from "../features/wiki/store/types";
+import type { ListSlice, Page } from "../features/wiki/store/types";
 
 /*
  * WIKI-4 B — 로드 실패를 끝없는 스켈레톤이나 빈 목록으로 위장하지 않는다.
@@ -39,7 +39,8 @@ describe("라벨 화면", () => {
 
   it("라벨 문서 목록이 403이면 빈 결과가 아니라 권한 사유를 보인다", async () => {
     await store.setLabels("pg1", ["design"]);
-    vi.spyOn(store, "listPagesWithLabel").mockRejectedValue(new Error("권한이 없습니다."));
+    // 화면은 쪽 함수로 읽는다(WIKI-4)
+    vi.spyOn(store, "listPagesWithLabelSlice").mockRejectedValue(new Error("권한이 없습니다."));
 
     renderApp("/spaces/sp1/labels/design");
 
@@ -52,15 +53,15 @@ describe("라벨 화면", () => {
     const user = userEvent.setup();
     await store.setLabels("pg1", ["design"]);
     await store.setLabels("pg2", ["api"]);
-    let releaseDesign: (pages: Page[]) => void = () => {};
-    const real = store.listPagesWithLabel;
+    let releaseDesign: (pages: ListSlice<Page>) => void = () => {};
+    const real = store.listPagesWithLabelSlice;
     const pg1 = (await store.getPage("pg1"))!;
-    vi.spyOn(store, "listPagesWithLabel").mockImplementation((spaceId, name) =>
+    vi.spyOn(store, "listPagesWithLabelSlice").mockImplementation((spaceId, name, query) =>
       name === "design"
-        ? new Promise<Page[]>((resolve) => {
+        ? new Promise<ListSlice<Page>>((resolve) => {
             releaseDesign = resolve;
           })
-        : real(spaceId, name),
+        : real(spaceId, name, query),
     );
 
     renderApp("/spaces/sp1/labels/design");
@@ -70,7 +71,7 @@ describe("라벨 화면", () => {
     expect(await within(section).findByRole("link", { name: pg2.title })).toBeInTheDocument();
 
     await act(async () => {
-      releaseDesign([pg1]);
+      releaseDesign({ items: [pg1], nextCursor: null, truncated: false });
     });
     expect(within(section).queryByRole("link", { name: pg1.title })).not.toBeInTheDocument();
     expect(within(section).getByRole("link", { name: pg2.title })).toBeInTheDocument();

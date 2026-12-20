@@ -1,8 +1,9 @@
 // 첨부파일 목업(N9) — 서버(wiki-backend AttachmentService)와 같은 규칙으로 동작한다.
 // 메타데이터는 저장소(`WikiData.attachments`)에, 파일 내용은 **메모리**에만 둔다 — localStorage는 용량이
 // 작아 동영상 한 개도 못 담는다. 새로고침하면 내용만 사라지고(목록에는 남음) 열 때 오류 문구가 보인다.
-import type { Attachment, AttachmentUploadOptions, AttachmentVersion } from "../types";
+import type { Attachment, AttachmentUploadOptions, AttachmentVersion, ListSlice, SliceQuery } from "../types";
 import { clone, load, persist } from "./db";
+import { mockSlice } from "./listing";
 
 /**
  * 서버 스니핑 결과를 흉내 낸다 — 목업은 바이트를 읽지 않고 브라우저 MIME을 믿되, 서버가 낼 수 있는
@@ -44,6 +45,11 @@ function toAttachment(row: NonNullable<ReturnType<typeof load>["attachments"]>[n
 
 export async function listAttachments(pageId: string): Promise<Attachment[]> {
   return rows().filter((a) => a.pageId === pageId).map(toAttachment);
+}
+
+/** 첨부 한 쪽(WIKI-4) — 서버 기본 100·최대 500. */
+export async function listAttachmentsSlice(pageId: string, query: SliceQuery): Promise<ListSlice<Attachment>> {
+  return mockSlice(await listAttachments(pageId), query, 100, 500);
 }
 
 export async function uploadAttachment(

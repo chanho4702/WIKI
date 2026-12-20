@@ -1,6 +1,7 @@
 // 지연 트리 조회 목업 — 백엔드와 같은 모양·같은 상한으로만 응답한다.
-import type { Page, PageNode, PagePath, WikiData } from "../types";
+import type { ListSlice, Page, PageNode, PagePath, SliceQuery, WikiData } from "../types";
 import { canSeePage, load } from "./db";
+import { mockSlice } from "./listing";
 
 /**
  * 목업은 전체 배열을 갖고 있지만, 백엔드와 **같은 모양·같은 상한**으로만 응답한다.
@@ -36,6 +37,15 @@ export async function listChildren(
     .filter((p) => p.spaceId === spaceId && p.parentId === parentId && !p.archivedAt && p.type !== "blog" && canSeePage(data, p))
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
     .map((p) => toNode(data, p));
+}
+
+/** 직계 자식 한 쪽(WIKI-4) — 서버 기본 100·최대 500과 같다. */
+export async function listChildrenSlice(
+  spaceId: string,
+  parentId: string | null,
+  query: SliceQuery,
+): Promise<ListSlice<PageNode>> {
+  return mockSlice(await listChildren(spaceId, parentId), query, 100, 500);
 }
 
 /** 루트→부모 순서(자기 자신 제외). 순환 데이터에서도 멈춘다. */

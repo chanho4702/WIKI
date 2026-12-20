@@ -148,6 +148,18 @@
   - `listBlogPostPage(space, {before?, limit})` — 다음 커서는 응답 헤더 `X-Next-Before`(빈 배열이어도 있으면
     계속). `listBlogPosts`(전부)는 그대로.
   - 보관 문서 쓰기는 어느 경로든 거부(서버 PageWriteGuard 문구) — 목업은 `mock/db.ts`의 `requireWritable`.
+- **목록 쪽 헤더(WIKI-4, 백엔드 `ListSlice`)**: 본문은 배열 그대로, 다음 커서는 `X-Next-Cursor`(빈 배열이어도 있으면
+  계속), 쪽 파라미터 없는 옛 호출이 안전 상한에서 잘리면 `X-Truncated: true`. 쪽 함수 `listChildrenSlice`·`listTrashSlice`·
+  `listArchiveSlice`·`listMyTasksSlice`·`listPagesWithLabelSlice`·`listAttachmentsSlice` → `ListSlice<T>`(`{items,nextCursor,truncated}`)는
+  화면의 "더 보기"(`lib/usePagedList` + `components/ListMoreFooter`, 트리는 `useSpaceTree`)가 쓴다. **전량 함수는 시그니처 그대로**이고
+  (`listChildren`·`listDescendants`·`listSpaces`·`listTrash`·`listArchive`·`listMyTasks`·`listPagesWithLabel`·`listAttachments`) 첫 호출은
+  예전 경로 그대로 — 서버가 잘라 커서를 주면 `api/http.ts`의 `collectAll`이 상한 크기로 끝까지 이어 읽는다(내보내기·이동처럼 전부가
+  필요한 호출자가 조용히 잘린 목록을 받지 않게). 옛 서버는 헤더가 없어 "끝·안 잘림"으로 읽힌다. 목업은 `mock/listing.ts`의
+  `mockSlice`(커서 `m<오프셋>`, 깨진 커서 거부)로 같은 계약을 흉내 낸다. 감사는 `listAuditFeed(spaceId, {page,size,type,since})`
+  (`audit/feed` → `{entries,page,size,total}`), 404(옛 서버)면 최신 100건 경로로 폴백하고 `legacy: true`·`truncated`(X-Truncated).
+  댓글·리비전 전량(`listComments`·`listVersions`)은 화면이 이미 쪽 함수(`listCommentThreads`·`listVersionPage`)를 쓰므로 X-Truncated를 읽지 않는다.
+- **429(게이트웨이 레이트리밋)**: `apiClient.sharedApiFetch`가 처리한다 — GET·HEAD만 `Retry-After`만큼 1회 재시도(상한 10초),
+  쓰기는 재시도 없이 서버 `{"error"}` 한국어 문구를 그대로 던진다.
 - **에러는 한국어 사용자 문구로 throw** — 화면이 메시지를 그대로 노출한다.
 - **초안 가시성(2026-10-18 사용자 결정)**: 초안(`status: "draft"`)은 작성자·그 스페이스 관리자·전역 관리자만
   본다. 판정은 **조상 체인**이다 — 볼 수 없는 초안 아래의 하위 문서도 함께 가려진다. 서버(EffectivePermissionService)가

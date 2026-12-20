@@ -2,13 +2,21 @@ import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageNode } from "../store/types";
-import { listAncestors, listChildren } from "../store/wikiStore";
+import { listAncestors, listChildren, listChildrenSlice } from "../store/wikiStore";
 import { useSpaceTree } from "./useSpaceTree";
 
-vi.mock("../store/wikiStore", () => ({
-  listAncestors: vi.fn(),
-  listChildren: vi.fn(),
-}));
+// 훅은 쪽 함수(listChildrenSlice)를 부른다 — 기존 시나리오는 커서 없는 쪽(= 옛 서버·전부)이라
+// 쪽 함수를 listChildren 목으로 이어 붙여 그대로 둔다. 커서 시나리오는 쪽 목을 직접 바꾼다.
+vi.mock("../store/wikiStore", () => {
+  const listChildren = vi.fn();
+  return {
+    listAncestors: vi.fn(),
+    listChildren,
+    listChildrenSlice: vi.fn((spaceId: string, parentId: string | null) =>
+      Promise.resolve(listChildren(spaceId, parentId)).then((items) => ({ items, nextCursor: null, truncated: false }))),
+  };
+});
+const delegateSlice = vi.mocked(listChildrenSlice).getMockImplementation()!;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -25,6 +33,7 @@ function node(id: string, parentId: string | null = null): PageNode {
 }
 
 beforeEach(() => {
+  vi.mocked(listChildrenSlice).mockReset().mockImplementation(delegateSlice);
   vi.mocked(listChildren).mockReset().mockResolvedValue([]);
   vi.mocked(listAncestors).mockReset().mockResolvedValue([]);
 });
@@ -242,5 +251,64 @@ describe("스페이스 지연 트리 요청", () => {
     expect(result.current.nodes).toEqual([]);
     expect(result.current.expanded.size).toBe(0);
     expect(result.current.loading).toBe(false);
+  });
+});
+
+describe("넓은 폴더 쪽 읽기(WIKI-4)", () => {
+  function slice(items: PageNode[], nextCursor: string | null = null) {
+    return { items, nextCursor, truncated: false };
+  }
+
+  it("첫 쪽은 쪽 크기로 묻고, 커서가 있으면 그 부모에 더 보기 → 뒤에 붙인다", async () => {
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, parentId, query) => {
+      if (parentId === null && !query.cursor) return slice([node("a"), node("b")], "c1");
+      if (parentId === null && query.cursor === "c1") return slice([node("c")]);
+      return slice([]);
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(listChildrenSlice).toHaveBeenCalledWith("sp1", null, { limit: 200 });
+    expect(result.current.moreParents.has("")).toBe(true);
+
+    await act(async () => result.current.loadMore(null));
+
+    expect(listChildrenSlice).toHaveBeenCalledWith("sp1", null, { cursor: "c1", limit: 200 });
+    expect(result.current.nodes.map((item) => item.id)).toEqual(["a", "b", "c"]);
+    expect(result.current.moreParents.has("")).toBe(false);
+  });
+
+  it("새로 고침은 더 보기로 늘린 범위까지 한 번에 다시 읽어 뒤쪽 노드를 잃지 않는다", async () => {
+    const many = Array.from({ length: 200 }, (_, i) => node(`p${i}`));
+    const more = Array.from({ length: 50 }, (_, i) => node(`q${i}`));
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, _p, query) => {
+      if (query.cursor === "c1") return slice(more);
+      if (query.limit === 250) return slice([...many, ...more]);
+      return slice(many, "c1");
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => result.current.loadMore(null));
+    await act(async () => result.current.refresh());
+
+    expect(listChildrenSlice).toHaveBeenLastCalledWith("sp1", null, { limit: 250 });
+    expect(result.current.nodes).toHaveLength(250);
+  });
+
+  it("깊은 링크의 대상이 넓은 폴더 뒤쪽이면 보일 때까지 그 가지를 이어 읽는다", async () => {
+    vi.mocked(listAncestors).mockResolvedValue([node("folder")]);
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, parentId, query) => {
+      if (parentId === null) return slice([node("folder")]);
+      if (!query.cursor) return slice([node("x1", "folder")], "c1");
+      if (query.cursor === "c1") return slice([node("x2", "folder")], "c2");
+      return slice([node("target", "folder")]);
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => result.current.reveal("target"));
+
+    expect(result.current.nodes.map((item) => item.id)).toContain("target");
+    expect(result.current.expanded.has("folder")).toBe(true);
+    expect(result.current.moreParents.has("folder")).toBe(false);
   });
 });

@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
 import { Button, EmptyState, useToast } from "@chanho/react";
 import { ArchiveRestore, FileText, Folder } from "lucide-react";
 import type { TrashItem, User } from "../store/types";
-import { listArchive, listUsers, unarchivePage } from "../store/wikiStore";
+import { listArchiveSlice, listUsers, unarchivePage } from "../store/wikiStore";
 import type { WikiOutletContext } from "../components/wikiContext";
 import { displayUserName } from "../lib/userName";
 import { contentPathIn } from "../lib/contentPath";
 import { TableSkeleton } from "../components/WikiSkeleton";
+import { usePagedList } from "../lib/usePagedList";
+import { ListMoreFooter } from "../components/ListMoreFooter";
+
+/** 한 번에 읽는 보관 묶음 수(서버 기본 50·최대 200). */
+const ARCHIVE_PAGE = 50;
 
 function formatAt(iso: string): string {
   const date = new Date(iso);
@@ -25,24 +30,15 @@ export function ArchivePage() {
   const { spaceId } = useParams();
   const toast = useToast();
   const { space, reloadPages } = useOutletContext<WikiOutletContext>();
-  const [items, setItems] = useState<TrashItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 쪽 목록(WIKI-4) — 옛 서버는 커서가 없어 예전처럼 한 번에 전부다
+  const archive = usePagedList(
+    (cursor) => (spaceId ? listArchiveSlice(spaceId, { cursor, limit: ARCHIVE_PAGE }) : null),
+    [spaceId],
+  );
+  const { items, error, reload } = archive;
   const [users, setUsers] = useState<User[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    if (!spaceId) return;
-    setError(null);
-    try {
-      setItems(await listArchive(spaceId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [spaceId]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
   // 이름은 부가 정보 — 디렉터리를 못 읽으면 `사용자 #id`로 보이고 목록은 그대로 쓴다
   useEffect(() => {
     let cancelled = false;
@@ -146,6 +142,13 @@ export function ArchivePage() {
               ))}
             </tbody>
           </table>
+          <ListMoreFooter
+            hasMore={archive.hasMore}
+            loadingMore={archive.loadingMore}
+            moreError={archive.moreError}
+            truncated={archive.truncated}
+            onMore={() => void archive.loadMore()}
+          />
         </div>
       )}
     </div>

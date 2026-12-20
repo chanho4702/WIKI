@@ -11,8 +11,8 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Dropdown, Lozenge, useToast } from "@chanho/react";
-import { ChevronRight, Copy, FileText, Folder, FolderInput, Link2, MoreHorizontal, Pencil, Plus, Star } from "lucide-react";
+import { Button, Dropdown, Lozenge, useToast } from "@chanho/react";
+import { ChevronDown, ChevronRight, Copy, FileText, Folder, FolderInput, Link2, MoreHorizontal, Pencil, Plus, Star } from "lucide-react";
 import { contentPathIn } from "../lib/contentPath";
 import type { ReactNode } from "react";
 import type { PageNode, PageType, Space } from "../store/types";
@@ -46,6 +46,10 @@ export interface PageTreeProps {
   /** 행의 "+" — 해당 항목의 하위 콘텐츠를 만든다(타입은 드롭다운에서 고른다).
    *  없으면 기존처럼 생성 화면으로 이동한다. */
   onCreateChild?: (type: PageType, parentId: string) => void | Promise<void>;
+  /** 아직 덜 읽은 자식이 있는 부모(루트는 "") — 그 목록 끝에 "더 보기"를 둔다(WIKI-4 넓은 폴더). */
+  moreParents?: ReadonlySet<string>;
+  loadingMore?: ReadonlySet<string>;
+  onLoadMore?: (parentId: string | null) => void;
 }
 
 interface TreeNode {
@@ -124,7 +128,18 @@ function SortableRow({
   );
 }
 
-export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, onCreateChild }: PageTreeProps) {
+export function PageTree({
+  spaceId,
+  pages,
+  expanded,
+  onToggle,
+  spaces,
+  onMoved,
+  onCreateChild,
+  moreParents,
+  loadingMore,
+  onLoadMore,
+}: PageTreeProps) {
   const readOnly = useReadOnly();
   const [activeId, setActiveId] = useState<string | null>(null);
   // 드래그 중 드롭 대상과 의도(앞/뒤/하위) — 시각 표시와 최종 이동이 같은 값을 쓴다
@@ -281,7 +296,27 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
     return excluded;
   };
 
-  const renderNodes = (nodes: TreeNode[]) => (
+  /** 넓은 폴더의 다음 쪽 — 행이 아니라 목록 끝의 버튼이다(드래그 대상·정렬 항목에 끼지 않는다). */
+  const moreRow = (parentId: string | null, parentTitle: string | null) => {
+    const key = parentId ?? "";
+    if (!onLoadMore || !moreParents?.has(key)) return null;
+    return (
+      <li className="page-tree-more">
+        <Button
+          variant="subtle"
+          size="small"
+          loading={loadingMore?.has(key)}
+          iconBefore={<ChevronDown size={14} aria-hidden="true" />}
+          aria-label={parentTitle ? `${parentTitle} 하위 더 보기` : "최상위 문서 더 보기"}
+          onClick={() => onLoadMore(parentId)}
+        >
+          더 보기
+        </Button>
+      </li>
+    );
+  };
+
+  const renderNodes = (nodes: TreeNode[], parent: PageNode | null = null) => (
     <ul className="page-tree-list">
       {nodes.map(({ page, children }) => {
         // 드래그 중인 노드의 자손은 임시로 접는다 (스펙 4.1) — flattenVisible의 제외와 일치,
@@ -450,7 +485,7 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
                 />
               ) : null}
             </div>
-            {isExpanded && children.length > 0 ? renderNodes(children) : null}
+            {isExpanded && children.length > 0 ? renderNodes(children, page) : null}
           </>
         );
         return dragEnabled ? (
@@ -465,6 +500,7 @@ export function PageTree({ spaceId, pages, expanded, onToggle, spaces, onMoved, 
           <li key={page.id}>{row}</li>
         );
       })}
+      {moreRow(parent?.id ?? null, parent?.title ?? null)}
     </ul>
   );
 

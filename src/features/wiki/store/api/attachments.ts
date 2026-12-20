@@ -2,8 +2,8 @@
 import { resolveApiPath, sharedApiFetch, sharedApiUpload } from "../apiClient";
 import { extractError, toBackendId } from "../mapping";
 import { READ_ONLY } from "../../lib/readOnly";
-import type { Attachment, AttachmentUploadOptions, AttachmentVersion } from "../types";
-import { json } from "./http";
+import type { Attachment, AttachmentUploadOptions, AttachmentVersion, ListSlice, SliceQuery } from "../types";
+import { collectAll, json, jsonSlice, withSlice } from "./http";
 
 interface AttDto {
   id: number;
@@ -27,9 +27,24 @@ function mapAtt(d: AttDto, pageId: string): Attachment {
   };
 }
 
+/** 첨부 쪽 크기 상한(백엔드 AttachmentController). */
+const ATTACHMENTS_MAX_LIMIT = 500;
+
+async function attachmentSlice(path: string, pageId: string): Promise<ListSlice<Attachment>> {
+  const slice = await jsonSlice<AttDto>(await sharedApiFetch(path));
+  return { ...slice, items: slice.items.map((d) => mapAtt(d, pageId)) };
+}
+
+/** 전량 — 편집기·첨부 메타 훅이 쓴다. 안전 상한에서 잘리면 커서로 이어 읽는다(WIKI-4). */
 export async function listAttachments(pageId: string): Promise<Attachment[]> {
-  const dtos = await json<AttDto[]>(await sharedApiFetch(`/api/wiki/pages/${toBackendId(pageId)}/attachments`));
-  return dtos.map((d) => mapAtt(d, pageId));
+  const path = `/api/wiki/pages/${toBackendId(pageId)}/attachments`;
+  return collectAll((cursor) =>
+    attachmentSlice(withSlice(path, cursor ? { cursor, limit: ATTACHMENTS_MAX_LIMIT } : undefined), pageId));
+}
+
+/** 첨부 한 쪽(WIKI-4) — 첨부 패널의 "더 보기". */
+export async function listAttachmentsSlice(pageId: string, query: SliceQuery): Promise<ListSlice<Attachment>> {
+  return attachmentSlice(withSlice(`/api/wiki/pages/${toBackendId(pageId)}/attachments`, query), pageId);
 }
 
 export async function uploadAttachment(

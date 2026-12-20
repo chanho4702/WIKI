@@ -72,7 +72,7 @@ describe("스켈레톤 로딩 — 셸·문서", () => {
   });
 
   it("사이드바 페이지 트리는 트리 행(.page-tree-row)과 같은 틀로 들여쓴 자리를 그린다", async () => {
-    vi.spyOn(store, "listChildren").mockReturnValue(pending());
+    vi.spyOn(store, "listChildrenSlice").mockReturnValue(pending());
     renderApp("/spaces/sp1");
 
     await screen.findByText("페이지 트리 로딩 중");
@@ -159,7 +159,7 @@ describe("스켈레톤 로딩 — 목록·카드", () => {
   });
 
   it("휴지통 같은 생 표는 실제 머리글을 그대로 두고 몸통 행만 자리표시한다", async () => {
-    vi.spyOn(store, "listTrash").mockReturnValue(pending());
+    vi.spyOn(store, "listTrashSlice").mockReturnValue(pending());
     renderApp("/spaces/sp1/trash");
 
     await screen.findByText("휴지통 로딩 중");

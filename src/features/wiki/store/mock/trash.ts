@@ -1,7 +1,8 @@
 // 휴지통(W21-1)·보관(W23) 목업.
 import { CURRENT_USER_ID } from "../../../../mock/users";
-import type { Page, PageRestoreResult, TrashEntry, TrashItem, WikiData } from "../types";
+import type { ListSlice, Page, PageRestoreResult, SliceQuery, TrashEntry, TrashItem, WikiData } from "../types";
 import { clone, load, persist } from "./db";
+import { mockSlice } from "./listing";
 
 function archivedDescendants(data: WikiData, rootId: string): Page[] {
   const out: Page[] = [];
@@ -32,6 +33,16 @@ export async function listArchive(spaceId: string): Promise<TrashItem[]> {
       deletedBy: p.archivedBy ?? CURRENT_USER_ID,
       descendantCount: archivedDescendants(data, p.id).length,
     }));
+}
+
+/** 보관 목록 한 쪽(WIKI-4) — 서버 기본 50·최대 200(루트 수). */
+export async function listArchiveSlice(spaceId: string, query: SliceQuery): Promise<ListSlice<TrashItem>> {
+  return mockSlice(await listArchive(spaceId), query, 50, 200);
+}
+
+/** 휴지통 한 쪽(WIKI-4) — 서버 기본 50·최대 200(루트 수). */
+export async function listTrashSlice(spaceId: string, query: SliceQuery): Promise<ListSlice<TrashItem>> {
+  return mockSlice(await listTrash(spaceId), query, 50, 200);
 }
 
 export async function archivePage(id: string): Promise<Page> {

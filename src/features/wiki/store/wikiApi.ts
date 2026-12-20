@@ -54,6 +54,7 @@ export {
 } from "./api/pages";
 export {
   listChildren,
+  listChildrenSlice,
   listAncestors,
   listDescendants,
   lookupPagesByTitle,
@@ -102,13 +103,16 @@ export {
   suggestLabels,
   listSpaceLabels,
   listPagesWithLabel,
+  listPagesWithLabelSlice,
   listBacklinks,
 } from "./api/labels";
 export {
   listArchive,
+  listArchiveSlice,
   archivePage,
   unarchivePage,
   listTrash,
+  listTrashSlice,
   restorePage,
   purgePage,
   emptyTrash,
@@ -122,6 +126,7 @@ export {
 } from "./api/templates";
 export {
   listAttachments,
+  listAttachmentsSlice,
   uploadAttachment,
   confirmAttachments,
   listAttachmentVersions,
@@ -146,6 +151,7 @@ export {
   listRecentFeed,
   listFollowingFeed,
   listMyTasks,
+  listMyTasksSlice,
   setTaskDone,
   listPageReactions,
   setPageReaction,
@@ -154,6 +160,7 @@ export {
 export {
   listSpaceDeletions,
   listAudit,
+  listAuditFeed,
   listGrantAudit,
   getSearchIndexStatus,
   startReindex,

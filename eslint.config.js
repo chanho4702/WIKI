@@ -31,8 +31,8 @@ export default tseslint.config(
         },
       ],
       "react-hooks/rules-of-hooks": "error",
-      // useLoad(load, deps)도 deps를 검사한다 — 호출부가 load의 입력을 빠뜨리면 늦은 응답이 남는다
-      "react-hooks/exhaustive-deps": ["warn", { additionalHooks: "^useLoad$" }],
+      // useLoad(load, deps)·usePagedList(fetchPage, deps)도 deps를 검사한다 — 호출부가 load의 입력을 빠뜨리면 늦은 응답이 남는다
+      "react-hooks/exhaustive-deps": ["warn", { additionalHooks: "^(useLoad|usePagedList)$" }],
     },
   },
 );

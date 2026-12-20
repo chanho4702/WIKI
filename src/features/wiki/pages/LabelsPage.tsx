@@ -1,12 +1,17 @@
 import { Link, useOutletContext, useParams } from "react-router";
 import { EmptyState, Skeleton } from "@chanho/react";
 import { FileText, Folder, Tag } from "lucide-react";
-import { listPagesWithLabel, listSpaceLabels } from "../store/wikiStore";
+import { listPagesWithLabelSlice, listSpaceLabels } from "../store/wikiStore";
 import type { WikiOutletContext } from "../components/wikiContext";
 import { contentPathIn } from "../lib/contentPath";
 import { ListSkeleton, SkeletonRegion } from "../components/WikiSkeleton";
 import { LoadErrorState } from "../components/LoadErrorState";
 import { useLoad } from "../lib/useLoad";
+import { usePagedList } from "../lib/usePagedList";
+import { ListMoreFooter } from "../components/ListMoreFooter";
+
+/** 한 번에 읽는 라벨 문서 수(서버 기본 100·최대 500). */
+const LABEL_PAGES_PAGE = 100;
 
 /**
  * 라벨 탐색 (`/spaces/:spaceId/labels`, `/spaces/:spaceId/labels/:name`).
@@ -17,9 +22,13 @@ export function LabelsPage() {
   const { space } = useOutletContext<WikiOutletContext>();
   // 라벨을 바꿔 누르는 사이 늦게 온 이전 라벨의 결과가 새 목록을 덮지 않게 — useLoad가 버린다
   const labelsLoad = useLoad(() => (spaceId ? listSpaceLabels(spaceId) : null), [spaceId]);
-  const pagesLoad = useLoad(() => (spaceId && name ? listPagesWithLabel(spaceId, name) : null), [spaceId, name]);
+  // 쪽 목록(WIKI-4) — 라벨이 수천 문서에 붙어도 첫 화면은 한 쪽이다. 옛 서버는 커서 없이 전부다.
+  const pagesLoad = usePagedList(
+    (cursor) => (spaceId && name ? listPagesWithLabelSlice(spaceId, name, { cursor, limit: LABEL_PAGES_PAGE }) : null),
+    [spaceId, name],
+  );
   const labels = labelsLoad.data;
-  const pages = pagesLoad.data;
+  const pages = pagesLoad.items;
 
   return (
     <div className="labels-page">
@@ -65,8 +74,8 @@ export function LabelsPage() {
         <section aria-label={`${name} 라벨이 붙은 문서`}>
           <h2 className="labels-page-subtitle">{name}</h2>
           {pagesLoad.error !== null ? (
-            <LoadErrorState title="문서를 불러오지 못했습니다" message={pagesLoad.error} onRetry={pagesLoad.retry} />
-          ) : pages === undefined ? (
+            <LoadErrorState title="문서를 불러오지 못했습니다" message={pagesLoad.error} onRetry={() => void pagesLoad.reload()} />
+          ) : pages === null ? (
             <ListSkeleton label="문서 로딩 중" rows={4} media="icon" lines={1} className="labels-results" />
           ) : pages.length === 0 ? (
             <EmptyState title="이 라벨이 붙은 문서가 없습니다" />
@@ -88,6 +97,13 @@ export function LabelsPage() {
               ))}
             </ul>
           )}
+          <ListMoreFooter
+            hasMore={pagesLoad.hasMore}
+            loadingMore={pagesLoad.loadingMore}
+            moreError={pagesLoad.moreError}
+            truncated={pagesLoad.truncated}
+            onMore={() => void pagesLoad.loadMore()}
+          />
         </section>
       ) : null}
     </div>

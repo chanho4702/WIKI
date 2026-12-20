@@ -60,6 +60,7 @@ export {
 } from "./mock/versions";
 export {
   listChildren,
+  listChildrenSlice,
   listAncestors,
   listDescendants,
   lookupPagesByTitle,
@@ -102,14 +103,17 @@ export {
   suggestLabels,
   listSpaceLabels,
   listPagesWithLabel,
+  listPagesWithLabelSlice,
   listBacklinks,
   extractLinkTargets,
 } from "./mock/labels";
 export {
   listArchive,
+  listArchiveSlice,
   archivePage,
   unarchivePage,
   listTrash,
+  listTrashSlice,
   restorePage,
   purgePage,
   emptyTrash,
@@ -123,6 +127,7 @@ export {
 } from "./mock/templates";
 export {
   listAttachments,
+  listAttachmentsSlice,
   uploadAttachment,
   confirmAttachments,
   listAttachmentVersions,
@@ -138,6 +143,7 @@ export {
 } from "./mock/attachments";
 export {
   listMyTasks,
+  listMyTasksSlice,
   setTaskDone,
   listPageReactions,
   setPageReaction,
@@ -155,6 +161,7 @@ export {
 export {
   listSpaceDeletions,
   listAudit,
+  listAuditFeed,
   listGrantAudit,
   getSearchIndexStatus,
   startReindex,

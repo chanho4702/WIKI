@@ -9460,3 +9460,16 @@ a.page-view-owner:hover {
     display: none;
   }
 }
+
+/* 커서 쪽 목록(WIKI-4) — 트리 "더 보기"와 표 아래 꼬리 */
+.page-tree-more {
+  list-style: none;
+  padding-inline-start: var(--chanho-space-200);
+}
+.list-more-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--chanho-space-100);
+  margin-block-start: var(--chanho-space-150);
+}
