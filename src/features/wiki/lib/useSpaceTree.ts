@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PageNode } from "../store/types";
-import { listAncestors, listChildrenSlice } from "../store/wikiStore";
+import { getPage, listAncestors, listChildrenSlice } from "../store/wikiStore";
 
 /**
  * 지연 로딩 페이지 트리(2026-08-29).
@@ -249,7 +249,15 @@ export function useSpaceTree(spaceId: string | null): SpaceTree {
       // 루트도 같다: 최상위 문서나 최상위 조상이 루트 첫 쪽 뒤에 있으면 루트의 다음 쪽을 읽어야 보인다.
       // 루트 첫 쪽(진입 때 이미 요청 중)을 기다려 펼침을 늦추지 않도록 따로 돈다.
       void loadChildren(scope, null)
-        .then(() => followUntil(ROOT, null, chain[0]?.id ?? pageId))
+        .then(async () => {
+          // 조상이 없는 대상이 루트 첫 쪽에 없을 때만 확인한다 — 블로그 글은 트리 밖이라(루트 목록에 없다)
+          // 뒤져 봐야 쪽만 끝까지 읽는다. 넓은 스페이스에서 루트를 순회하기 전에 한 번 묻는다.
+          if (chain.length === 0 && !scope.knownIds.has(pageId) && scope.cursors.has(ROOT)) {
+            const target = await getPage(pageId).catch(() => null);
+            if (!target || target.type === "blog" || generation.current !== scope) return;
+          }
+          await followUntil(ROOT, null, chain[0]?.id ?? pageId);
+        })
         .catch(() => undefined);
       // 조상 id는 이미 모두 안다. 각 단계 응답을 기다리지 않고 필요한 가지를 함께 읽는다.
       await Promise.all(chain.map((ancestor) => loadChildren(scope, ancestor.id).catch(() => undefined)));

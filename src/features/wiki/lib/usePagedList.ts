@@ -11,6 +11,8 @@ export interface PagedListState<T> {
   /** 서버가 다음 커서를 줬다 — "더 보기"를 보인다. 옛 서버(헤더 없음)는 언제나 false. */
   hasMore: boolean;
   loadingMore: boolean;
+  /** 첫 쪽을 다시 읽는 중(쓰기 뒤·다시 시도) — 그동안 더 보기는 눌러도 아무것도 하지 않는다. */
+  reloading: boolean;
   /** 옛 계약 호출이 안전 상한에서 잘렸다(`X-Truncated`) — 잘림 안내를 보인다. */
   truncated: boolean;
   loadMore: () => Promise<void>;
@@ -59,6 +61,9 @@ export function usePagedList<T>(
   const [cursor, setCursor] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  /** 첫 쪽을 다시 읽는 중 — 그동안 더 보기를 막는다(상태는 렌더용, ref는 즉시 판정용) */
+  const [reloading, setReloading] = useState(false);
+  const reloadingRef = useRef(false);
   // 세대 — deps 변경·reload마다 올려 늦은 응답을 버린다
   const generation = useRef(0);
   const fetchRef = useRef(fetchPage);
@@ -68,12 +73,19 @@ export function usePagedList<T>(
     const gen = ++generation.current;
     setError(null);
     setMoreError(null);
-    // 진행 중이던 "더 보기"는 이 세대에서 버려진다 — 그 finally가 정리하지 못하니 여기서 푼다. 옛 커서도
-    // 거둔다: 새 첫 쪽이 오기 전에 옛 자리의 다음 쪽을 이어 붙이면 순서가 어긋난다.
+    // 진행 중이던 "더 보기"는 이 세대에서 버려진다 — 그 finally가 정리하지 못하니 여기서 푼다.
+    // 옛 커서는 **지우지 않는다**: 목록이 덜 읽혔다는 사실(hasMore)은 새 첫 쪽이 오거나 실패해도 그대로여야 한다
+    // (지우면 휴지통 비우기 확인이 보이는 개수만 지우는 것처럼 말한다). 대신 다시 읽는 동안 더 보기를 막는다 —
+    // 옛 자리의 다음 쪽을 새 첫 쪽 뒤에 이어 붙이면 순서가 어긋난다.
     setLoadingMore(false);
-    setCursor(null);
+    reloadingRef.current = true;
+    setReloading(true);
     const pending = fetchRef.current(null);
-    if (!pending) return;
+    if (!pending) {
+      reloadingRef.current = false;
+      setReloading(false);
+      return;
+    }
     try {
       const slice = await readFilled(fetchRef.current, pending, () => gen === generation.current);
       if (gen !== generation.current) return;
@@ -82,12 +94,17 @@ export function usePagedList<T>(
       setTruncated(slice.truncated);
     } catch (e) {
       if (gen === generation.current) setError(errorMessage(e));
+    } finally {
+      if (gen === generation.current) {
+        reloadingRef.current = false;
+        setReloading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     setItemsState(null);
-    setCursor(null);
+    setCursor(null); // 다른 목록이다 — 옛 목록의 커서는 의미가 없다
     setTruncated(false);
     setLoadingMore(false);
     void loadFirst();
@@ -99,7 +116,7 @@ export function usePagedList<T>(
   }, deps);
 
   const loadMore = useCallback(async () => {
-    if (cursor === null || loadingMore) return;
+    if (cursor === null || loadingMore || reloadingRef.current) return;
     const gen = generation.current;
     const pending = fetchRef.current(cursor);
     if (!pending) return;
@@ -127,6 +144,7 @@ export function usePagedList<T>(
     moreError,
     hasMore: cursor !== null,
     loadingMore,
+    reloading,
     truncated,
     loadMore,
     reload: loadFirst,

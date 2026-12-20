@@ -111,10 +111,12 @@ export function TrashPage() {
   };
 
   const handleEmpty = async () => {
-    if (!spaceId || items === null || (items.length === 0 && !trash.hasMore)) return;
+    if (!spaceId || items === null || trash.reloading || (items.length === 0 && !trash.hasMore)) return;
+    // 보이는 목록이 휴지통 전부라고 확신할 때만 개수를 말한다 — 뒤쪽이 남았거나(hasMore), 다시 읽는 중이거나,
+    // 다시 읽기가 실패해 화면이 옛 목록이면 개수가 틀릴 수 있다. 비우기는 서버에서 휴지통 전체에 적용된다.
+    const countKnown = !trash.hasMore && error === null;
     const ok = await ask({
-      // 뒤쪽을 아직 안 읽었으면 개수를 말할 수 없다 — 비우기는 서버에서 휴지통 전체에 적용된다
-      title: trash.hasMore ? "휴지통의 모든 항목을 영구 삭제할까요?" : `휴지통의 ${items.length}개 항목을 영구 삭제할까요?`,
+      title: countKnown ? `휴지통의 ${items.length}개 항목을 영구 삭제할까요?` : "휴지통의 모든 항목을 영구 삭제할까요?",
       description: "되돌릴 수 없습니다.",
       confirmLabel: "휴지통 비우기",
       danger: true,
@@ -140,7 +142,7 @@ export function TrashPage() {
           </p>
         </div>
         {items !== null && (items.length > 0 || trash.hasMore) ? (
-          <Button variant="secondary" onClick={() => void handleEmpty()}>
+          <Button variant="secondary" disabled={trash.reloading} onClick={() => void handleEmpty()}>
             휴지통 비우기
           </Button>
         ) : null}

@@ -5,10 +5,12 @@ import { usePagedList } from "./usePagedList";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 const slice = (items: number[], nextCursor: string | null = null): ListSlice<number> => ({
   items,
@@ -17,7 +19,7 @@ const slice = (items: number[], nextCursor: string | null = null): ListSlice<num
 });
 
 describe("usePagedList", () => {
-  it("더 보기가 진행 중일 때 다시 읽으면 로딩을 풀고 옛 커서를 거두며, 늦은 더 보기 응답은 버린다", async () => {
+  it("더 보기가 진행 중일 때 다시 읽으면 로딩을 풀고 옛 커서로 이어 붙이지 않으며, 늦은 더 보기 응답은 버린다", async () => {
     const more = deferred<ListSlice<number>>();
     let firstCalls = 0;
     const { result } = renderHook(() =>
@@ -43,6 +45,41 @@ describe("usePagedList", () => {
     await act(async () => more.resolve(slice([3])));
     expect(result.current.items).toEqual([9]); // 옛 자리의 다음 쪽은 붙지 않는다
     expect(result.current.loadingMore).toBe(false);
+  });
+
+  it("다시 읽는 중·다시 읽기 실패에도 '덜 읽음'(hasMore)을 유지하고, 다시 읽는 동안 더 보기는 묻지 않는다", async () => {
+    const asked: Array<string | null> = [];
+    let firstCalls = 0;
+    const second = deferred<ListSlice<number>>();
+    const { result } = renderHook(() =>
+      usePagedList<number>((cursor) => {
+        asked.push(cursor);
+        if (cursor !== null) return Promise.resolve(slice([3]));
+        firstCalls += 1;
+        return firstCalls === 1 ? Promise.resolve(slice([1, 2], "c1")) : second.promise;
+      }, []),
+    );
+    await waitFor(() => expect(result.current.items).toEqual([1, 2]));
+    expect(result.current.hasMore).toBe(true);
+
+    let reloading!: Promise<void>;
+    act(() => {
+      reloading = result.current.reload();
+    });
+    // 새 첫 쪽이 오기 전 — 목록은 여전히 덜 읽혔다(지우면 '보이는 N개가 전부'로 오해한다)
+    expect(result.current.reloading).toBe(true);
+    expect(result.current.hasMore).toBe(true);
+    await act(async () => result.current.loadMore());
+    expect(asked).toEqual([null, null]); // 옛 커서로 묻지 않았다
+
+    // 다시 읽기가 실패해도 덜 읽힌 상태는 그대로다
+    await act(async () => {
+      second.reject(new Error("503"));
+      await reloading;
+    });
+    expect(result.current.error).toMatch(/503/);
+    expect(result.current.reloading).toBe(false);
+    expect(result.current.hasMore).toBe(true);
   });
 
   it("빈 쪽은 몇 번 저절로 넘겨 읽고, 그래도 비면 커서를 남겨 더 보기를 보인다", async () => {

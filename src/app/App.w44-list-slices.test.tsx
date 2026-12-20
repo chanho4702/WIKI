@@ -58,6 +58,45 @@ describe("휴지통 더 보기", () => {
   });
 });
 
+describe("휴지통 비우기 확인은 목록 범위를 속이지 않는다(재검증 반영)", () => {
+  it("덜 읽은 휴지통에서 한 건을 지운 뒤 다시 읽기가 늦거나 실패해도 개수를 말하지 않고, 다시 읽는 동안 비우기를 막는다", async () => {
+    const user = userEvent.setup();
+    const seed = createSeedData();
+    seed.trash = Array.from({ length: 55 }, (_, i) => ({
+      page: page(`tr${i}`, `버린 문서 ${String(i).padStart(2, "0")}`),
+      deletedAt: new Date(Date.UTC(2026, 11, 1, 0, 59 - i)).toISOString(),
+      deletedBy: "u1",
+      root: true,
+      versions: [],
+      comments: [],
+    }));
+    localStorage.setItem("wiki.v1", JSON.stringify(seed));
+    __resetForTest();
+    renderApp("/spaces/sp1/trash");
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(51);
+
+    // 지운 뒤의 다시 읽기를 붙잡았다가 실패시킨다
+    let fail!: (reason: unknown) => void;
+    vi.spyOn(store, "listTrashSlice").mockImplementation(
+      () => new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    await user.click(within(table).getAllByRole("button", { name: "영구 삭제" })[0]);
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "영구 삭제" }));
+
+    const empty = await screen.findByRole("button", { name: "휴지통 비우기" });
+    await vi.waitFor(() => expect(empty).toBeDisabled());
+    fail(new Error("일시적으로 읽지 못했습니다"));
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "휴지통 비우기" })).toBeEnabled());
+
+    await user.click(screen.getByRole("button", { name: "휴지통 비우기" }));
+    expect(await screen.findByText("휴지통의 모든 항목을 영구 삭제할까요?")).toBeInTheDocument();
+    expect(screen.queryByText(/휴지통의 \d+개 항목을/)).not.toBeInTheDocument();
+  });
+});
+
 describe("라벨 문서 더 보기", () => {
   it("100개 넘게 붙은 라벨은 더 보기로 이어 읽는다", async () => {
     const user = userEvent.setup();

@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageNode } from "../store/types";
-import { listAncestors, listChildren, listChildrenSlice } from "../store/wikiStore";
+import { getPage, listAncestors, listChildren, listChildrenSlice } from "../store/wikiStore";
 import { useSpaceTree } from "./useSpaceTree";
 
 // 훅은 쪽 함수(listChildrenSlice)를 부른다 — 기존 시나리오는 커서 없는 쪽(= 옛 서버·전부)이라
@@ -10,6 +10,7 @@ import { useSpaceTree } from "./useSpaceTree";
 vi.mock("../store/wikiStore", () => {
   const listChildren = vi.fn();
   return {
+    getPage: vi.fn(),
     listAncestors: vi.fn(),
     listChildren,
     listChildrenSlice: vi.fn((spaceId: string, parentId: string | null) =>
@@ -36,6 +37,8 @@ beforeEach(() => {
   vi.mocked(listChildrenSlice).mockReset().mockImplementation(delegateSlice);
   vi.mocked(listChildren).mockReset().mockResolvedValue([]);
   vi.mocked(listAncestors).mockReset().mockResolvedValue([]);
+  // 최상위 대상이 루트 첫 쪽에 없을 때만 묻는다 — 기본은 트리 대상(일반 문서)
+  vi.mocked(getPage).mockReset().mockImplementation(async (id: string) => ({ id, type: "page" }) as never);
 });
 
 describe("스페이스 지연 트리 요청", () => {
@@ -326,6 +329,24 @@ describe("넓은 폴더 쪽 읽기(WIKI-4)", () => {
 
     expect(result.current.nodes.map((item) => item.id)).toContain("top-target");
     expect(result.current.moreParents.has("")).toBe(false);
+  });
+
+  it("블로그 글은 트리 밖이라 루트 첫 쪽에 없어도 루트 쪽을 이어 읽지 않는다", async () => {
+    vi.mocked(listAncestors).mockResolvedValue([]); // 블로그 글 — 조상 없음
+    vi.mocked(getPage).mockImplementation(async (id: string) => ({ id, type: "blog" }) as never);
+    vi.mocked(listChildrenSlice).mockImplementation(async (_s, parentId, query) => {
+      if (parentId !== null) return slice([]);
+      return slice([node(`r-${query.cursor ?? "0"}`)], `${query.cursor ?? ""}x`); // 끝없이 이어지는 넓은 루트
+    });
+    const { result } = renderHook(() => useSpaceTree("sp1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => result.current.reveal("blog-post"));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(getPage).toHaveBeenCalledWith("blog-post");
+    expect(vi.mocked(listChildrenSlice).mock.calls.filter(([, parentId, query]) => parentId === null && query.cursor)).toEqual([]);
+    expect(result.current.moreParents.has("")).toBe(true); // 루트 더 보기는 사용자 몫으로 남는다
   });
 
   it("최상위 조상이 루트 첫 쪽 뒤에 있으면 루트부터 이어 읽어 조상과 대상을 함께 보인다", async () => {
