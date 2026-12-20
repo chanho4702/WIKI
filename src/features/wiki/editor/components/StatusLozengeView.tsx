@@ -5,6 +5,7 @@ import { Lozenge, Popover, TextField, Tooltip } from "@chanho/react";
 import { Check } from "lucide-react";
 import { STATUS_APPEARANCES, type StatusAppearance } from "../../lib/remarkStatus";
 import { afterEditorFocusSettles, consumePendingMacroConfig, subscribeMacroConfig } from "../extensions/macroBlock";
+import { useEditorEditable } from "../editableContext";
 import type { StatusAttrs } from "../extensions/statusLozenge";
 
 /**
@@ -60,6 +61,7 @@ export function suggestStatuses(doc: ProseMirrorNode, selfPos: number | null): S
 }
 
 export function StatusLozengeView({ node, editor, getPos, selected }: NodeViewProps) {
+  const editable = useEditorEditable(editor);
   const attrs = node.attrs as StatusAttrs;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(attrs.text);
@@ -77,7 +79,7 @@ export function StatusLozengeView({ node, editor, getPos, selected }: NodeViewPr
   }, []);
 
   useEffect(() => {
-    if (!editor.isEditable) return;
+    if (!editable) return;
     // 요청은 실제로 열 때 소비한다(MacroBlockView와 같은 이유 — 재마운트가 요청을 이어받게)
     let cancelOpen: (() => void) | null = null;
     const schedule = () => {
@@ -95,7 +97,7 @@ export function StatusLozengeView({ node, editor, getPos, selected }: NodeViewPr
       cancelOpen?.();
       unsubscribe();
     };
-  }, [editor, position]);
+  }, [editor, position, editable]);
 
   // 열릴 때마다 현재 노드 텍스트에서 시작하고 전체 선택한다(바로 덮어쓰기)
   useEffect(() => {
@@ -152,7 +154,7 @@ export function StatusLozengeView({ node, editor, getPos, selected }: NodeViewPr
         open={open}
         onOpenChange={(next) => {
           if (next) {
-            if (editor.isEditable) setOpen(true);
+            if (editable) setOpen(true);
             return;
           }
           const restore = restoreRef.current;

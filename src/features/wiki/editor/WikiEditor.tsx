@@ -52,6 +52,7 @@ import {
 import { attachmentDownloadHref, collectAttachmentLinkIds } from "../lib/attachmentLink";
 import { safeParse, serializeMarkdown } from "./markdown";
 import { editorRegistry } from "./editorTestRegistry";
+import { EditorEditableContext } from "./editableContext";
 import {
   confirmAttachments,
   deleteAttachment,
@@ -732,7 +733,9 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           />
           {/* 매크로 블록 NodeView(포털)가 스페이스를 알아야 미리보기를 조회한다(WIKI-1 A2) */}
           <MacroEditorContext.Provider value={macroContext}>
-            <EditorContent editor={editor} />
+            <EditorEditableContext.Provider value={editable}>
+              <EditorContent editor={editor} />
+            </EditorEditableContext.Provider>
           </MacroEditorContext.Provider>
           {uploadError && <div className="wiki-editor-upload-error" role="alert">{uploadError}</div>}
         </div>

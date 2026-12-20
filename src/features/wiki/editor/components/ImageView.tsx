@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { useResolvedWikiImage } from "../../lib/useResolvedWikiImage";
+import { useEditorEditable } from "../editableContext";
 import {
   clampImageWidth,
   parseImageWidth,
@@ -24,7 +25,7 @@ export function ImageView({ node, updateAttributes, editor }: NodeViewProps) {
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragState = useRef<{ startX: number; startWidth: number } | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const editable = editor.isEditable;
+  const editable = useEditorEditable(editor);
 
   // src 변경 시 failed 상태를 리셋한다 — ReactNodeViewRenderer는 인스턴스를 재사용하므로 필요
   useEffect(() => {

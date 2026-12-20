@@ -21,6 +21,7 @@ import {
   type MacroAttrs,
   type MacroKind,
 } from "../extensions/macroBlock";
+import { useEditorEditable } from "../editableContext";
 import { MacroConfigPopover, type MacroCloseReason } from "./MacroConfigPopover";
 
 /**
@@ -182,7 +183,8 @@ export function MacroBlockView({ node, editor, getPos, selected }: NodeViewProps
   const Icon = meta.icon;
   const { spaceId } = useContext(MacroEditorContext);
   const [configOpen, setConfigOpen] = useState(false);
-  const hasConfig = macroHasConfig(attrs.kind) && editor.isEditable;
+  const editable = useEditorEditable(editor);
+  const hasConfig = macroHasConfig(attrs.kind) && editable;
   // 복제는 새 노드를 만든다 — 공동 편집 방에 이전 스키마 참여자가 있어 삽입이 막힌 동안은 숨긴다(리뷰 M3)
   const canDuplicate = !useSyncExternalStore(
     useCallback((listener: () => void) => subscribeMacroInsertionBlocked(editor, listener), [editor]),
@@ -310,7 +312,7 @@ export function MacroBlockView({ node, editor, getPos, selected }: NodeViewProps
         <Icon size={14} />
         {meta.label}
       </button>
-      {active && editor.isEditable ? (
+      {active && editable ? (
         <div className="macro-toolbar" role="toolbar" aria-label={`${meta.label} 매크로`}>
           {hasConfig ? (
             <>

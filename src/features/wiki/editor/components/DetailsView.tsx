@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { ChevronRight } from "lucide-react";
 import { sanitizeSummary } from "../extensions/details";
+import { useEditorEditable } from "../editableContext";
 
 /**
  * 토글 NodeView — chevron + 제목 input + 접히는 내용.
@@ -14,6 +15,7 @@ import { sanitizeSummary } from "../extensions/details";
 export function DetailsView({ node, updateAttributes, editor }: NodeViewProps) {
   const [open, setOpen] = useState(true);
   const summary = (node.attrs.summary as string) ?? "";
+  const editable = useEditorEditable(editor);
 
   return (
     <NodeViewWrapper className={`details-block${open ? " details-block--open" : ""}`}>
@@ -32,8 +34,10 @@ export function DetailsView({ node, updateAttributes, editor }: NodeViewProps) {
           aria-label="토글 제목"
           placeholder="토글 제목"
           value={summary}
-          readOnly={!editor.isEditable}
-          onChange={(e) => updateAttributes({ summary: sanitizeSummary(e.target.value) })}
+          readOnly={!editable}
+          onChange={(e) => {
+            if (editable) updateAttributes({ summary: sanitizeSummary(e.target.value) });
+          }}
         />
       </div>
       <div className="details-block-content" hidden={!open}>

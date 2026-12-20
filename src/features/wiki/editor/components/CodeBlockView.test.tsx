@@ -16,6 +16,23 @@ describe("CodeBlockView", () => {
     expect(ref.current!.getMarkdown()).toContain("```python");
   });
 
+  it("본문을 고칠 수 없는 동안은 언어를 바꿀 수 없고, 잠금이 풀리면 이미 그려진 NodeView(언어·토글 제목)도 다시 고칠 수 있다", async () => {
+    const markdown = "```ts\nconst a = 1;\n```\n\n:::details[릴리스 노트]\n내용\n:::";
+    const ref = createRef<WikiEditorHandle>();
+    const { rerender } = render(<WikiEditor ref={ref} initialMarkdown={markdown} spaceId="sp1" editable={false} />);
+    const select = await screen.findByRole("combobox", { name: "코드 언어" });
+    expect(select).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "토글 제목" })).toHaveAttribute("readonly");
+    expect(ref.current!.isDirty()).toBe(false);
+
+    rerender(<WikiEditor ref={ref} initialMarkdown={markdown} spaceId="sp1" editable />);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "코드 언어" })).toBeEnabled());
+    expect(screen.getByRole("textbox", { name: "토글 제목" })).not.toHaveAttribute("readonly");
+    const user = userEvent.setup();
+    await chooseOption(user, screen.getByRole("combobox", { name: "코드 언어" }), "python");
+    expect(ref.current!.getMarkdown()).toContain("```python");
+  });
+
   it("복사 버튼이 코드 내용을 클립보드에 쓴다", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn();

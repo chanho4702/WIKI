@@ -64,6 +64,12 @@ export function usePagedList<T>(
   /** 첫 쪽을 다시 읽는 중 — 그동안 더 보기를 막는다(상태는 렌더용, ref는 즉시 판정용) */
   const [reloading, setReloading] = useState(false);
   const reloadingRef = useRef(false);
+  /**
+   * 들고 있는 커서가 지금 목록의 것이 아니다 — 다시 읽기를 시작한 뒤 새 첫 쪽을 아직 못 받았다(진행 중·실패).
+   * "덜 읽었다"(hasMore)는 그대로 알리되, 이 커서로 이어 읽지는 않는다: 쓰기 전 자리의 다음 쪽이라 순서·중복이
+   * 어긋난다. 그동안 더 보기는 첫 쪽을 다시 읽는다.
+   */
+  const staleCursorRef = useRef(false);
   // 세대 — deps 변경·reload마다 올려 늦은 응답을 버린다
   const generation = useRef(0);
   const fetchRef = useRef(fetchPage);
@@ -79,6 +85,7 @@ export function usePagedList<T>(
     // 옛 자리의 다음 쪽을 새 첫 쪽 뒤에 이어 붙이면 순서가 어긋난다.
     setLoadingMore(false);
     reloadingRef.current = true;
+    staleCursorRef.current = true;
     setReloading(true);
     const pending = fetchRef.current(null);
     if (!pending) {
@@ -89,6 +96,7 @@ export function usePagedList<T>(
     try {
       const slice = await readFilled(fetchRef.current, pending, () => gen === generation.current);
       if (gen !== generation.current) return;
+      staleCursorRef.current = false;
       setItemsState(slice.items);
       setCursor(slice.nextCursor);
       setTruncated(slice.truncated);
@@ -105,6 +113,7 @@ export function usePagedList<T>(
   useEffect(() => {
     setItemsState(null);
     setCursor(null); // 다른 목록이다 — 옛 목록의 커서는 의미가 없다
+    staleCursorRef.current = false;
     setTruncated(false);
     setLoadingMore(false);
     void loadFirst();
@@ -117,6 +126,8 @@ export function usePagedList<T>(
 
   const loadMore = useCallback(async () => {
     if (cursor === null || loadingMore || reloadingRef.current) return;
+    // 다시 읽기가 실패해 커서가 옛 목록의 것이면 첫 쪽부터 다시 읽는다(오류도 거기서 지운다)
+    if (staleCursorRef.current) return loadFirst();
     const gen = generation.current;
     const pending = fetchRef.current(cursor);
     if (!pending) return;
@@ -132,7 +143,7 @@ export function usePagedList<T>(
     } finally {
       if (gen === generation.current) setLoadingMore(false);
     }
-  }, [cursor, loadingMore]);
+  }, [cursor, loadingMore, loadFirst]);
 
   const setItems = useCallback((update: (items: T[]) => T[]) => {
     setItemsState((prev) => (prev === null ? prev : update(prev)));

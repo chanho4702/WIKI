@@ -56,7 +56,7 @@ describe("usePagedList", () => {
         asked.push(cursor);
         if (cursor !== null) return Promise.resolve(slice([3]));
         firstCalls += 1;
-        return firstCalls === 1 ? Promise.resolve(slice([1, 2], "c1")) : second.promise;
+        return firstCalls === 2 ? second.promise : Promise.resolve(slice([1, 2], "c1"));
       }, []),
     );
     await waitFor(() => expect(result.current.items).toEqual([1, 2]));
@@ -80,6 +80,16 @@ describe("usePagedList", () => {
     expect(result.current.error).toMatch(/503/);
     expect(result.current.reloading).toBe(false);
     expect(result.current.hasMore).toBe(true);
+
+    // 실패 뒤 더 보기는 옛 커서로 잇지 않고 첫 쪽을 다시 읽는다 — 성공하면 오류도 걷힌다
+    await act(async () => result.current.loadMore());
+    expect(asked).toEqual([null, null, null]);
+    expect(result.current.error).toBeNull();
+    expect(result.current.items).toEqual([1, 2]);
+    expect(result.current.hasMore).toBe(true);
+    await act(async () => result.current.loadMore()); // 이제 커서는 새 목록의 것 — 이어 읽는다
+    expect(asked).toEqual([null, null, null, "c1"]);
+    expect(result.current.items).toEqual([1, 2, 3]);
   });
 
   it("빈 쪽은 몇 번 저절로 넘겨 읽고, 그래도 비면 커서를 남겨 더 보기를 보인다", async () => {

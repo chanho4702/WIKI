@@ -4,6 +4,7 @@ import { Copy, WrapText, ListOrdered } from "lucide-react";
 import { CodeLineNumbers } from "../../components/CodeLineNumbers";
 import { showsLineNumbers, useCodeBlockPrefs } from "../../lib/codeBlockPrefs";
 import { CODE_LANGUAGES } from "../../lib/codeLanguages";
+import { useEditorEditable } from "../editableContext";
 
 /**
  * 코드 블록 NodeView — 언어 선택 · 줄 번호 · 줄바꿈 토글 · 복사.
@@ -14,7 +15,9 @@ import { CODE_LANGUAGES } from "../../lib/codeLanguages";
  * 줄 번호·줄바꿈은 문서가 아니라 보는 사람에게 붙는 설정이다(기획 P1) — 여기서 토글해도
  * `Page.body`는 바뀌지 않는다.
  */
-export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
+export function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
+  // 언어는 문서 속성이다 — 본문을 고칠 수 없는 동안(복구 확인 전 등)은 바꾸지 못하게 한다. 줄 번호·줄바꿈·복사는 보는 사람 설정이라 둔다.
+  const editable = useEditorEditable(editor);
   const language = (node.attrs.language as string | null) ?? "plaintext";
   // 기존 문서에 목록에 없는 언어값이 저장돼 있을 수 있다 — 옵션에 동적으로 추가해 값이 사라지지 않게 한다
   const languages = CODE_LANGUAGES.includes(language) ? CODE_LANGUAGES : [language, ...CODE_LANGUAGES];
@@ -48,7 +51,10 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
           searchPlaceholder="언어 찾기"
           value={language}
           options={options}
-          onValueChange={(next: string) => updateAttributes({ language: next === "plaintext" ? null : next })}
+          disabled={!editable}
+          onValueChange={(next: string) => {
+            if (editable) updateAttributes({ language: next === "plaintext" ? null : next });
+          }}
         />
         <button
           type="button"
