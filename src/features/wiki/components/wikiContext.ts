@@ -27,4 +27,9 @@ export interface WikiOutletContext {
    * 선택인 이유: 하위 화면을 Outlet 없이 띄우는 테스트 하네스가 이 값을 주지 않는다.
    */
   currentUser?: User | null;
+  /**
+   * 현재 사용자 조회가 끝났는지(성공·실패 모두 true) — `currentUser === null`만으로는 "아직 모름"과 "못 읽음"을
+   * 가를 수 없다. 편집 화면은 계정별 로컬 복구본을 확인하기 전까지 편집을 잠그는 데 쓴다. 미지정(하네스)은 끝난 것으로 본다.
+   */
+  currentUserLoaded?: boolean;
 }

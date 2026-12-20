@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "./testUtils";
+import * as store from "../features/wiki/store/wikiStore";
 import { __resetForTest, createPage, getPage, updatePage } from "../features/wiki/store/wikiStore";
 import { DRAFT_TITLE } from "../features/wiki/lib/useCreateContent";
 import { editorRegistry } from "../features/wiki/editor/editorTestRegistry";
@@ -25,6 +26,23 @@ beforeEach(() => {
   __resetForTest();
   editorRegistry.current = null;
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** 셸의 현재 사용자 조회를 붙잡아 둔다 — 문서가 계정보다 먼저 도착하는 순서를 재현한다 */
+function holdCurrentUser() {
+  const real = store.getCurrentUser;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(store, "getCurrentUser").mockImplementation(async (...args) => {
+    await gate;
+    return real(...args);
+  });
+  return () => release();
+}
 
 describe("로컬 복구본", () => {
   it("입력이 멈추면 이 브라우저에 임시 저장하고, 탭을 다시 열면 복구를 제안한다", async () => {
@@ -133,6 +151,44 @@ describe("로컬 복구본", () => {
     await user.click(screen.getByRole("button", { name: "닫기" }));
     await waitFor(() => expect(screen.queryByPlaceholderText("제목 없음")).not.toBeInTheDocument());
     expect(readLocalDraft(KEY)).toMatchObject({ title: "미결 제목" });
+  });
+
+  it("문서가 계정보다 먼저 와도 복구 확인 전에는 편집을 잠그고, 계정이 오면 복구를 제안한다", async () => {
+    const server = (await getPage("pg2"))!;
+    saveLocalDraft(KEY, { title: "늦게 확인된 제목", body: "늦게 확인된 본문", baseVersion: server.version });
+    const releaseUser = holdCurrentUser();
+    await openEditor();
+
+    // 계정을 모르는 동안 — 배너는 아직 없지만 입력·저장은 막혀 있다(그 사이 입력이 복구에 덮이지 않게)
+    expect(screen.queryByText(/저장하지 않은 변경이 남아 있습니다/)).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("제목 없음")).toHaveAttribute("readonly");
+    expect(editorRegistry.current!.isEditable).toBe(false);
+    expect(screen.getByRole("button", { name: "업데이트" })).toBeDisabled();
+
+    releaseUser();
+    await screen.findByText(/저장하지 않은 변경이 남아 있습니다/);
+  });
+
+  it("복구본이 없으면 계정 조회가 끝나는 대로 편집이 풀린다", async () => {
+    const releaseUser = holdCurrentUser();
+    const title = await openEditor();
+    expect(title).toHaveAttribute("readonly");
+    releaseUser();
+    await waitFor(() => expect(title).not.toHaveAttribute("readonly"));
+    expect(editorRegistry.current!.isEditable).toBe(true);
+  });
+
+  it("계정 조회 전에 빈 초안을 닫아도 지우지 않는다(복구본 주인 문서일 수 있다)", async () => {
+    const user = userEvent.setup();
+    const draft = await createPage({ spaceId: "sp1", parentId: null, title: DRAFT_TITLE, body: "", status: "draft" });
+    saveLocalDraft(`u:u1:page:${draft.id}`, { title: "잃으면 안 되는 제목", body: "", baseVersion: draft.version });
+    holdCurrentUser();
+    renderApp(`/spaces/sp1/pages/${draft.id}/edit`);
+    await waitFor(() => expect(editorRegistry.current).toBeTruthy());
+    await user.click(screen.getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByPlaceholderText("제목 없음")).not.toBeInTheDocument());
+    expect(await getPage(draft.id)).not.toBeNull();
+    expect(readLocalDraft(`u:u1:page:${draft.id}`)).not.toBeNull();
   });
 
   it("미결 복구본이 있는 빈 초안은 닫아도 지우지 않는다", async () => {

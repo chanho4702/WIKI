@@ -3480,6 +3480,14 @@ li.editor-suggestion-row[aria-selected="true"] > button {
   opacity: 0.4;
   cursor: default;
 }
+/* 본문을 고칠 수 없는 동안(로컬 복구본 선택 전) — 줄 전체를 흐린다. 버튼 자체의 disabled 흐림은 겹치지 않게 푼다
+ * (배경은 불투명하게 남아야 sticky 아래로 본문이 비치지 않으므로 툴바가 아니라 자식들을 흐린다). */
+.top-toolbar[aria-disabled="true"] > * {
+  opacity: 0.4;
+}
+.top-toolbar[aria-disabled="true"] button:disabled {
+  opacity: 1;
+}
 .top-toolbar button.is-active {
   background: var(--wiki-chip-accent-blue-subtle-bg);
   color: var(--wiki-chip-accent-blue-text);

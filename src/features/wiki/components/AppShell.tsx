@@ -48,6 +48,7 @@ export function AppShell({ spaces, onSpacesChanged }: AppShellProps) {
    * 실패는 삼킨다: 이름을 못 읽는 것이 셸 전체를 죽일 이유는 아니다(이름 자리만 빠진다).
    */
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUserLoaded, setCurrentUserLoaded] = useState(readOnly);
   useEffect(() => {
     if (readOnly) return;
     let active = true;
@@ -57,6 +58,9 @@ export function AppShell({ spaces, onSpacesChanged }: AppShellProps) {
       })
       .catch(() => {
         if (active) setCurrentUser(null);
+      })
+      .finally(() => {
+        if (active) setCurrentUserLoaded(true);
       });
     return () => {
       active = false;
@@ -223,6 +227,7 @@ export function AppShell({ spaces, onSpacesChanged }: AppShellProps) {
     reloadPages,
     reloadSpaces: onSpacesChanged,
     currentUser,
+    currentUserLoaded,
   };
 
   return (

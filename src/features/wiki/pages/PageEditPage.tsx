@@ -76,7 +76,7 @@ export function PageEditPage() {
   const parentId = searchParams.get("parent"); // 생성 모드 전용 — 없으면 루트에 생성
   const navigate = useNavigate();
   const toast = useToast();
-  const { reloadPages, currentUser } = useOutletContext<WikiOutletContext>();
+  const { reloadPages, currentUser, currentUserLoaded } = useOutletContext<WikiOutletContext>();
   // 단독 편집(WikiEditor)과 공동 편집(useCollaborationSession)이 같은 링크 캐시를 봐야
   // 링크 칩 판별이 두 경로에서 일관된다(2026-08-28).
   const linkCache = useWikiLinkCache();
@@ -166,7 +166,7 @@ export function PageEditPage() {
   /** 복구한 본문 — 편집기를 이 내용으로 다시 연다. 서버 본문(initialBody)은 비교·저장 판정의 기준으로 남는다. */
   const [editorSeed, setEditorSeed] = useState<string | null>(null);
   /** 이 로드에서 복구본을 이미 확인했는지 — 복구 뒤 기준 버전이 바뀌어도 배너를 다시 띄우지 않는다. */
-  const recoveryCheckedRef = useRef<string | null>(null);
+  const [recoveryCheckedKey, setRecoveryCheckedKey] = useState<string | null>(null);
   const collaboration = useCollaborationSession({
     enabled: COLLABORATION_ENABLED && isEdit && !notFound,
     pageId: pageId ?? null,
@@ -249,13 +249,22 @@ export function PageEditPage() {
     : null;
   /** 복구 여부를 아직 고르지 않았다 — 그동안은 편집을 잠근다(고르기 전 입력이 복구·버리기에 묻혀 사라지지 않게) */
   const recoveryPending = recovery !== null;
+  /**
+   * 복구 확인이 끝났는지 — 계정 조회가 끝나고(실패여도), 키가 있으면 그 키로 복구본을 확인한 뒤다. 문서가 계정보다
+   * 먼저 오면 그 사이 입력은 키가 없어 담기지 않고, 뒤늦게 뜬 복구 배너가 그 입력을 덮는다. 그 사이 빈 초안을 닫으면
+   * 복구본 주인 문서까지 지운다 — 그래서 확인 전에는 편집·자동 초안 삭제를 잠근다.
+   */
+  const recoverySettled = !LOCAL_RECOVERY_ENABLED
+    || ((currentUserLoaded ?? true) && (draftKey === null || recoveryCheckedKey === draftKey));
+  /** 편집 잠금 — 복구 확인 전이거나 복구 여부를 아직 고르지 않았다 */
+  const editLocked = recoveryPending || !recoverySettled;
   /** 지금 편집기 본문을 원문 그대로 얻는다 — 손대지 않았으면 직렬화하지 않는다(editor/CLAUDE.md 본문 불변 보장) */
   const currentSoloBody = (): string => {
     if (editorRef.current?.isDirty()) return editorRef.current.getMarkdown();
     return editorSeed ?? initialBody ?? "";
   };
   const autosave = useLocalDraftAutosave({
-    enabled: LOCAL_RECOVERY_ENABLED && initialBody !== null && recovery === null,
+    enabled: LOCAL_RECOVERY_ENABLED && initialBody !== null && !editLocked,
     key: draftKey,
     read: () => {
       // 편집기가 이미 닫혔으면 지금 내용을 모른다 — 남은 복구본을 그대로 둔다
@@ -307,7 +316,7 @@ export function PageEditPage() {
     setBodyDirty(false);
     setRecovery(null);
     setEditorSeed(null);
-    recoveryCheckedRef.current = null;
+    setRecoveryCheckedKey(null);
     leavingRef.current = false;
     let cancelled = false;
     void getPage(pageId).then((page) => {
@@ -337,8 +346,8 @@ export function PageEditPage() {
   const loadedForRecovery = initialBody !== null && (!isEdit || baseVersion !== null);
   useEffect(() => {
     if (!LOCAL_RECOVERY_ENABLED || !draftKey || !loadedForRecovery) return;
-    if (recoveryCheckedRef.current === draftKey) return;
-    recoveryCheckedRef.current = draftKey;
+    if (recoveryCheckedKey === draftKey) return;
+    setRecoveryCheckedKey(draftKey);
     const stored = readLocalDraft(draftKey);
     if (!stored) return;
     if (stored.title === (initialTitle ?? "") && stored.body === (initialBody ?? "")) {
@@ -651,7 +660,7 @@ export function PageEditPage() {
     }
     // 버리고 나가기로 했다 — 복구본도 함께 버린다(탭이 그냥 닫힌 경우만 복구 대상이다).
     // 단 복구 여부를 아직 고르지 않은 복구본은 사용자가 버린 적이 없다 — 남긴다(다음에 다시 묻는다).
-    if (!recoveryPending) autosave.clear();
+    if (!editLocked) autosave.clear();
     await editorRef.current?.discardPendingUploads();
     // 손대지 않은 초안은 닫을 때 지운다. 생성 버튼이 초안을 즉시 만들어 트리에 세우는 구조라,
     // 정리하지 않으면 실수로 누른 만큼 "제목 없음"이 트리에 쌓인다. 제목이나 본문을 건드렸으면
@@ -665,7 +674,7 @@ export function PageEditPage() {
         && !editorRef.current.getMarkdown().trim()
       : !initialBody;
     // 미결 복구본이 있으면 빈 초안도 지우지 않는다 — 복구할 자리(문서)가 사라진다
-    if (isEdit && pageId && isDraft && !isDirty() && !recoveryPending && title === DRAFT_TITLE && untouchedBody) {
+    if (isEdit && pageId && isDraft && !isDirty() && !editLocked && title === DRAFT_TITLE && untouchedBody) {
       try {
         // 지우기 직전에 서버본을 다시 확인한다 — 그사이 다른 경로가 채우거나 게시했으면 남긴다.
         const server = await getPage(pageId);
@@ -767,7 +776,7 @@ export function PageEditPage() {
             ) : null}
             <Button
               onClick={handleSave}
-              disabled={!title.trim() || imageUploading || !collaborationCommitReady || recoveryPending}
+              disabled={!title.trim() || imageUploading || !collaborationCommitReady || editLocked}
               loading={saving}
             >
               {isDraft ? "게시" : "업데이트"}
@@ -915,7 +924,7 @@ export function PageEditPage() {
                   }
                 }}
                 disabled={!collaborationReady || saving}
-                readOnly={recoveryPending}
+                readOnly={editLocked}
                 placeholder="제목 없음"
                 aria-label="페이지 제목"
               />
@@ -929,7 +938,7 @@ export function PageEditPage() {
           pageId={pageId}
           onDirty={() => setBodyDirty(true)}
           onChange={LOCAL_RECOVERY_ENABLED ? autosave.schedule : undefined}
-          editable={!recoveryPending}
+          editable={!editLocked}
           onUploadStateChange={setImageUploading}
           collaborationExtensions={collaboration.binding?.extensions}
         />

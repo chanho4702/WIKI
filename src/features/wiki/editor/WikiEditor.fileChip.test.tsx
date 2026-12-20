@@ -102,6 +102,35 @@ describe("WikiEditor 파일 칩", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("고칠 수 없는 동안(editable=false)은 붙여넣기·끌어 놓기·파일 선택을 올리지 않고 툴바도 막는다", async () => {
+    const ref = createRef<WikiEditorHandle>();
+    const { container, rerender } = render(
+      <WikiEditor ref={ref} initialMarkdown="본문" spaceId="sp1" pageId="2" editable={false} />,
+    );
+    await waitFor(() => expect(editorRegistry.current).toBeTruthy());
+    const zip = new File([new Uint8Array([2])], "b.zip", { type: "application/zip" });
+    fireEvent.paste(container.querySelector(".wiki-editor")!, { clipboardData: { files: [zip] } });
+    fireEvent.drop(container.querySelector(".wiki-editor")!, { dataTransfer: { files: [zip], types: ["Files"] } });
+    fireEvent.change(fileInput(container), { target: { files: [zip] } });
+
+    const toolbar = screen.getByRole("toolbar", { name: "편집 도구" });
+    expect(toolbar).toHaveAttribute("inert");
+    expect(toolbar).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "굵게" })).toBeDisabled();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(store.uploadAttachment).not.toHaveBeenCalled();
+    expect(ref.current!.getMarkdown()).toBe("본문");
+
+    // 잠금이 풀리면 같은 진입점이 다시 올린다
+    store.uploadAttachment.mockResolvedValue({
+      id: "9", pageId: "2", filename: "b.zip", contentType: "application/zip", sizeBytes: 1,
+    });
+    rerender(<WikiEditor ref={ref} initialMarkdown="본문" spaceId="sp1" pageId="2" editable />);
+    expect(toolbar).not.toHaveAttribute("inert");
+    fireEvent.paste(container.querySelector(".wiki-editor")!, { clipboardData: { files: [zip] } });
+    await waitFor(() => expect(store.uploadAttachment).toHaveBeenCalledTimes(1));
+  });
+
   it("저장된 첨부 링크를 열면 칩으로 보이고 마크다운은 그대로 돌아간다(새 노드 없음)", async () => {
     store.listAttachments.mockResolvedValue([
       { id: "3", pageId: "2", filename: "data.zip", contentType: "application/octet-stream", sizeBytes: 3 * 1024 * 1024 },

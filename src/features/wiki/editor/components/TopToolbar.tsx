@@ -63,10 +63,23 @@ export interface TopToolbarProps {
   onUploadImage?: () => void;
   /** 형식 제한 없는 파일 첨부(본문 파일 칩, N9) — 요소 삽입 메뉴의 "파일 첨부"가 쓴다. */
   onUploadFile?: () => void;
+  /**
+   * 본문을 고칠 수 없는 동안(예: 로컬 복구본을 고르기 전) 툴바 전체를 막는다. `setEditable(false)`는 직접
+   * 입력만 막고 툴바가 부르는 TipTap 명령(표·구분선 삽입 등)은 막지 못한다. `inert`로 드롭다운·피커까지
+   * 한 번에 막고, 아이콘 버튼은 `disabled`로도 막아 보조기술에 상태가 드러나게 한다.
+   */
+  disabled?: boolean;
 }
 
 /** 컨플식 상단 고정 툴바 — 마크다운 표현 가능 컨트롤만. 정렬은 저장 포맷 제약으로 제외(로드맵 3단계) */
-export function TopToolbar({ editor, emojiPickerOpen, onEmojiPickerOpenChange, onUploadImage, onUploadFile }: TopToolbarProps) {
+export function TopToolbar({
+  editor,
+  emojiPickerOpen,
+  onEmojiPickerOpenChange,
+  onUploadImage,
+  onUploadFile,
+  disabled: toolbarDisabled = false,
+}: TopToolbarProps) {
   // emojiPickerOpen/onEmojiPickerOpenChange 쌍 판정(W7 T2) — 둘 다 있으면 controlled, 둘 다 없으면
   // 내부 state, 한쪽만 있으면 dev 경고 + 내부 state 폴백. 이렇게 정규화한 [open, setOpen]을
   // EmojiPicker에 항상 "완전한 쌍"으로 넘기므로, EmojiPicker 자신은 반쪽 프롭을 볼 일이 없다 —
@@ -122,7 +135,7 @@ export function TopToolbar({ editor, emojiPickerOpen, onEmojiPickerOpenChange, o
         type="button"
         aria-label={label}
         aria-pressed={active}
-        disabled={disabled}
+        disabled={disabled || toolbarDisabled}
         className={active ? "is-active" : undefined}
         // 마우스다운에서 preventDefault — 클릭 시점에 에디터 선택 영역이 blur로 풀리지 않게 한다
         onMouseDown={(e) => {
@@ -136,7 +149,14 @@ export function TopToolbar({ editor, emojiPickerOpen, onEmojiPickerOpenChange, o
   );
 
   return (
-    <div ref={toolbarRef} className={`top-toolbar${stuck ? " is-stuck" : ""}`} role="toolbar" aria-label="편집 도구">
+    <div
+      ref={toolbarRef}
+      className={`top-toolbar${stuck ? " is-stuck" : ""}`}
+      role="toolbar"
+      aria-label="편집 도구"
+      aria-disabled={toolbarDisabled || undefined}
+      inert={toolbarDisabled || undefined}
+    >
       {btn("실행 취소", <Undo2 size={16} aria-hidden />, () => editor.chain().focus().undo().run(), false, !editor.can().undo(), "Ctrl+Z")}
       {btn("다시 실행", <Redo2 size={16} aria-hidden />, () => editor.chain().focus().redo().run(), false, !editor.can().redo(), "Ctrl+Shift+Z")}
       <span className="top-toolbar-divider" />

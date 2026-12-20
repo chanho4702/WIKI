@@ -329,6 +329,10 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       },
     });
 
+    // 업로드 진입점(붙여넣기·드롭·파일 선택)은 비동기 콜백이 마지막 값을 보게 ref로 읽는다
+    const editableRef = useRef(editable);
+    editableRef.current = editable;
+
     useEffect(() => {
       // 렌더 중 setEditable은 트랜잭션을 일으키므로 커밋 뒤에 맞춘다. onUpdate(더티)는 부르지 않는다
       if (editor.isEditable !== editable) editor.setEditable(editable, false);
@@ -554,7 +558,8 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
      * 판정했으면 보기 화면이 재생기로 그린다.
      */
     const uploadFiles = async (files: File[], position?: number) => {
-      if (!editor) return;
+      // 고칠 수 없는 동안에는 올리지 않는다 — 본문 밖 첨부는 올리는 순간 영구 첨부가 된다(editor/CLAUDE.md)
+      if (!editor || !editableRef.current) return;
       if (!pageId) {
         setUploadError(files.every((file) => INLINE_IMAGE_TYPES.has(file.type))
           ? "이미지를 올리려면 페이지를 먼저 저장해야 합니다."
@@ -606,6 +611,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
       if (!files.length) return;
       event.preventDefault();
       event.stopPropagation();
+      if (!editableRef.current) return; // 브라우저가 파일을 여는 기본 동작만 막고 올리지 않는다
       const position = editor?.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
       void uploadFiles(files, position);
     };
@@ -711,10 +717,11 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
             onEmojiPickerOpenChange={setEmojiPickerOpen}
             onUploadImage={() => imageInputRef.current?.click()}
             onUploadFile={() => fileInputRef.current?.click()}
+            disabled={!editable}
           />
         )}
-        {editor && <TableToolbar editor={editor} />}
-        {editor && <PanelToolbar editor={editor} />}
+        {editor && editable && <TableToolbar editor={editor} />}
+        {editor && editable && <PanelToolbar editor={editor} />}
         <div className="wiki-editor-content">
           {contentHeader}
           <UploadRail
