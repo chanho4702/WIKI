@@ -9473,3 +9473,28 @@ a.page-view-owner:hover {
   gap: var(--chanho-space-100);
   margin-block-start: var(--chanho-space-150);
 }
+
+/* 로컬 복구본(WIKI-4) — 편집 화면 상단의 "저장 안 된 변경 복구"와 임시 저장 상태 */
+.local-draft-recovery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--chanho-space-100);
+  margin-block-end: var(--chanho-space-200);
+}
+.local-draft-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--chanho-space-100);
+}
+.local-draft-recovery-diff {
+  max-height: 320px;
+  overflow: auto;
+}
+.edit-chrome-autosave {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--chanho-space-50);
+  color: var(--chanho-color-text-subtle);
+  font-size: var(--chanho-font-size-75);
+  white-space: nowrap;
+}

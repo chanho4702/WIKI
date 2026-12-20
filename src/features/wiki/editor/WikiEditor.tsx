@@ -110,6 +110,11 @@ export interface WikiEditorProps {
    * (매 키 입력마다 부모를 리렌더시키지 않기 위해 "false → true" 전이에서만 알린다.)
    */
   onDirty?: () => void;
+  /**
+   * 문서가 바뀔 때마다 호출된다(로컬 복구본 디바운스 저장용, WIKI-4). 내용은 넘기지 않는다 — 직렬화는 비싸므로
+   * 호출부가 디바운스 뒤에 `getMarkdown()`으로 한 번만 읽는다.
+   */
+  onChange?: () => void;
   onUploadStateChange?: (uploading: boolean) => void;
   /** 기능 플래그가 켜진 뒤 동적 로드한 Yjs/cursor 확장. 있으면 initialMarkdown을 재주입하지 않는다. */
   collaborationExtensions?: Extensions;
@@ -135,6 +140,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
     linkCache,
     pageId,
     onDirty,
+    onChange,
     onUploadStateChange,
     collaborationExtensions,
     contentHeader,
@@ -143,6 +149,8 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
     // onUpdate는 useEditor 설정 시점에 캡처되므로 콜백을 ref로 최신화한다(재구독 없이).
     const onDirtyRef = useRef(onDirty);
     onDirtyRef.current = onDirty;
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
     const ownLinkCache = useWikiLinkCache();
     const { targetsRef: linkTargetsRef, merge: mergeLinkTargets } = linkCache ?? ownLinkCache;
     /**
@@ -308,6 +316,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
         const wasClean = !dirtyRef.current;
         dirtyRef.current = true;
         if (wasClean) onDirtyRef.current?.();
+        onChangeRef.current?.();
         syncDocLinkTargetsRef.current(editor);
       },
       onDestroy() {

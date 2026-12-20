@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useBlocker, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { Banner, Button, ConfirmDialog, TextField, Tooltip, useToast } from "@chanho/react";
-import { Check, MessageSquare, MoveHorizontal } from "lucide-react";
+import { Check, Cloud, CloudOff, MessageSquare, MoveHorizontal, TriangleAlert } from "lucide-react";
 import {
   commitCollaborationDraft,
   createPage,
@@ -32,6 +32,15 @@ import {
 import { replaceCollaborativeTitle } from "../editor/collaboration/title";
 import { EmojiPicker } from "../editor/components/EmojiPicker";
 import { canCommitCollaborationDraft } from "../editor/collaboration/availability";
+import { type LocalDraft, clearLocalDraft, localDraftKey, readLocalDraft } from "../lib/localDraft";
+import { useLocalDraftAutosave } from "../lib/useLocalDraftAutosave";
+import { LocalDraftBanner } from "../components/LocalDraftBanner";
+
+/**
+ * 로컬 복구본(WIKI-4)은 공동 편집이 꺼진 설치에서만 쓴다 — 켜진 설치는 Y.Doc 세션이 편집을 보존하므로
+ * 동작을 바꾸지 않는다.
+ */
+const LOCAL_RECOVERY_ENABLED = !COLLABORATION_ENABLED;
 
 interface ConfirmRequest {
   title: string;
@@ -152,6 +161,12 @@ export function PageEditPage() {
   const [isDraft, setIsDraft] = useState(false);
   // 초안 작성자 — "나만 보임/작성자·관리자만 보임" 표시용. 새 문서는 저장 전이라 작성자가 곧 나다.
   const [draftAuthor, setDraftAuthor] = useState<string | null>(null);
+  /** 복구 제안 중인 로컬 복구본(null = 없음·처리함) */
+  const [recovery, setRecovery] = useState<LocalDraft | null>(null);
+  /** 복구한 본문 — 편집기를 이 내용으로 다시 연다. 서버 본문(initialBody)은 비교·저장 판정의 기준으로 남는다. */
+  const [editorSeed, setEditorSeed] = useState<string | null>(null);
+  /** 이 로드에서 복구본을 이미 확인했는지 — 복구 뒤 기준 버전이 바뀌어도 배너를 다시 띄우지 않는다. */
+  const recoveryCheckedRef = useRef<string | null>(null);
   const collaboration = useCollaborationSession({
     enabled: COLLABORATION_ENABLED && isEdit && !notFound,
     pageId: pageId ?? null,
@@ -224,7 +239,27 @@ export function PageEditPage() {
   // Task 5: 이탈 가드 — 제목·본문 미저장 변경 감지
   // 리셋 뒤 편집기가 닫혀도 훅이 되살린 로컬 사본은 이 탭에만 남은 유일한 편집이다 — 재시작 전까지 미저장으로 본다.
   const isDirty = () => titleDirty || imageUploading || collaboration.localCopy !== null
+    || (editorSeed !== null && editorSeed !== initialBody)
     || (editorRef.current?.isDirty() ?? false);
+
+  const draftKey = spaceId
+    ? localDraftKey({ spaceId, pageId, parentId, title: isEdit ? null : searchParams.get("title") })
+    : null;
+  const autosave = useLocalDraftAutosave({
+    enabled: LOCAL_RECOVERY_ENABLED && initialBody !== null && recovery === null,
+    key: draftKey,
+    read: () => {
+      // 편집기가 이미 닫혔으면 지금 내용을 모른다 — 남은 복구본을 그대로 둔다
+      if (!editorRef.current) return undefined;
+      const bodyChanged = editorRef.current.isDirty() || (editorSeed !== null && editorSeed !== initialBody);
+      if (!titleDirty && !bodyChanged) return null;
+      return {
+        title,
+        body: bodyChanged ? editorRef.current.getMarkdown() : initialBody ?? "",
+        baseVersion,
+      };
+    },
+  });
 
   /**
    * 이 화면이 스스로 떠나는 이동(저장 성공·닫기 확인 뒤)은 가드를 건너뛴다. 저장 직후에도 titleDirty는
@@ -265,6 +300,9 @@ export function PageEditPage() {
     setConflictComparisonOpen(false);
     setTitleDirty(false);
     setBodyDirty(false);
+    setRecovery(null);
+    setEditorSeed(null);
+    recoveryCheckedRef.current = null;
     leavingRef.current = false;
     let cancelled = false;
     void getPage(pageId).then((page) => {
@@ -289,6 +327,23 @@ export function PageEditPage() {
       cancelled = true;
     };
   }, [isEdit, pageId, loadAttempt]);
+
+  // 로컬 복구본 확인 — 페이지를 읽은 뒤 한 번. 서버본과 같으면(이미 저장됨) 조용히 지운다.
+  const loadedForRecovery = initialBody !== null && (!isEdit || baseVersion !== null);
+  useEffect(() => {
+    if (!LOCAL_RECOVERY_ENABLED || !draftKey || !loadedForRecovery) return;
+    if (recoveryCheckedRef.current === draftKey) return;
+    recoveryCheckedRef.current = draftKey;
+    const stored = readLocalDraft(draftKey);
+    if (!stored) return;
+    if (stored.title === (initialTitle ?? "") && stored.body === (initialBody ?? "")) {
+      clearLocalDraft(draftKey);
+      return;
+    }
+    setRecovery(stored);
+    // 로드 직후의 값만 비교한다 — 이후 편집으로 다시 묻지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, loadedForRecovery]);
 
   // 같은 create 라우트 안에서 ?title=만 바뀌는 네비게이션(미리보기의 빨간 링크 클릭)도 프리필 반영
   useEffect(() => {
@@ -367,7 +422,7 @@ export function PageEditPage() {
     }
     const saveTitle = sharedTitle ?? title;
     // 단독 편집의 본문 불변 보장 — 본문 미수정이면 직렬화 대신 원문 그대로 (버전 diff 노이즈 방지)
-    const body = collaborationRequired || editorRef.current?.isDirty()
+    const body = collaborationRequired || editorRef.current?.isDirty() || editorSeed !== null
       ? editorRef.current!.getMarkdown()
       : initialBody;
     const requestedPageId = pageId;
@@ -402,6 +457,7 @@ export function PageEditPage() {
         // 초안은 "저장"만으로 공개되지 않는다 — 이 버튼이 곧 게시다(라벨도 "게시").
         // 저장을 먼저 하는 이유: 게시 후 저장이 실패하면 빈 문서가 공개된 채 남는다.
         if (isDraft) await publishPage(saved.id);
+        autosave.clear();
         toast({
           title: isDraft ? "페이지를 게시했습니다" : "페이지를 저장했습니다",
           appearance: "success",
@@ -411,6 +467,7 @@ export function PageEditPage() {
       } else {
         const created = await createPage({ spaceId, parentId, title, body });
         if (icon) await setPageIcon(created.id, icon).catch(() => {});
+        autosave.clear();
         toast({ title: `"${created.title}" 페이지를 만들었습니다`, appearance: "success" });
         await reloadPages();
         leave(`/spaces/${spaceId}/pages/${created.id}`);
@@ -487,6 +544,8 @@ export function PageEditPage() {
     setBaseVersion(serverPage.version);
     setTitleDirty(false);
     setBodyDirty(false);
+    setEditorSeed(null);
+    autosave.clear(); // 서버본을 고른 것이다 — 버린 편집의 복구본을 남기지 않는다
     setImageUploading(false);
     setConflict(null);
     setConflictComparisonOpen(false);
@@ -548,11 +607,47 @@ export function PageEditPage() {
     });
   };
 
+  /** 복구본을 되살린다. 그 뒤 서버에 새 버전이 있으면 기준 버전을 복구본의 것으로 둬 저장 때 충돌 화면으로 간다. */
+  const restoreLocalDraft = () => {
+    if (!recovery) return;
+    setTitle(recovery.title);
+    setTitleDirty(recovery.title !== initialTitle);
+    setEditorSeed(recovery.body);
+    setBodyDirty(recovery.body !== initialBody);
+    if (recovery.baseVersion !== null && baseVersion !== null && recovery.baseVersion < baseVersion) {
+      setBaseVersion(recovery.baseVersion);
+    }
+    setEditorGeneration((generation) => generation + 1);
+    setRecovery(null);
+    toast({ title: "저장하지 않은 변경을 복구했습니다", appearance: "success" });
+  };
+
+  const discardLocalDraft = () => {
+    if (draftKey) clearLocalDraft(draftKey);
+    setRecovery(null);
+  };
+
+  const autosaveLabel = !LOCAL_RECOVERY_ENABLED || !(titleDirty || bodyDirty)
+    ? null
+    : !autosave.online
+      ? { icon: <CloudOff size={14} aria-hidden="true" />, text: "오프라인 — 이 브라우저에 임시 보관 중" }
+      : autosave.status === "pending"
+        ? { icon: <Cloud size={14} aria-hidden="true" />, text: "임시 저장 중…" }
+        : autosave.status === "saved"
+          ? { icon: <Cloud size={14} aria-hidden="true" />, text: "이 브라우저에 임시 저장됨" }
+          : autosave.status === "too-large"
+            ? { icon: <TriangleAlert size={14} aria-hidden="true" />, text: "문서가 커서 임시 저장하지 않음" }
+            : autosave.status === "failed"
+              ? { icon: <TriangleAlert size={14} aria-hidden="true" />, text: "임시 저장 실패 — 브라우저 저장 공간 부족" }
+              : null;
+
   const handleCancel = async () => {
     // Task 5: dirty 이탈 가드
     if (isDirty() && !(await askConfirm(LEAVE_CONFIRM))) {
       return;
     }
+    // 버리고 나가기로 했다 — 복구본도 함께 버린다(탭이 그냥 닫힌 경우만 복구 대상이다)
+    autosave.clear();
     await editorRef.current?.discardPendingUploads();
     // 손대지 않은 초안은 닫을 때 지운다. 생성 버튼이 초안을 즉시 만들어 트리에 세우는 구조라,
     // 정리하지 않으면 실수로 누른 만큼 "제목 없음"이 트리에 쌓인다. 제목이나 본문을 건드렸으면
@@ -617,6 +712,13 @@ export function PageEditPage() {
               ? "초안 — 아직 게시되지 않음"
               : "저장됨"}
         </span>
+        {/* 로컬 복구본 상태(공동 편집이 꺼진 설치) — 서버 저장이 아니라 이 브라우저의 임시 보관임을 분명히 한다 */}
+        {autosaveLabel ? (
+          <span className="edit-chrome-autosave">
+            {autosaveLabel.icon}
+            {autosaveLabel.text}
+          </span>
+        ) : null}
         {isDraft && draftAuthor !== null ? <DraftBadge createdBy={draftAuthor} /> : null}
         <CollaborationStatus
           status={collaboration.status}
@@ -697,6 +799,7 @@ export function PageEditPage() {
           if (blocker.state !== "blocked") return;
           // 나가기로 한 이동이다 — 업로드 중이던 이미지도 함께 버린다(닫기 버튼과 같은 정리)
           void editorRef.current?.discardPendingUploads();
+          autosave.clear();
           blocker.proceed();
         }}
       />
@@ -775,6 +878,16 @@ export function PageEditPage() {
                 마세요 — 이전 편집기가 지울 수 있습니다.
               </Banner>
             ) : null}
+            {recovery ? (
+              <LocalDraftBanner
+                draft={recovery}
+                serverVersion={baseVersion}
+                serverTitle={initialTitle ?? ""}
+                serverBody={initialBody}
+                onRestore={restoreLocalDraft}
+                onDiscard={discardLocalDraft}
+              />
+            ) : null}
             <div className="page-edit-title-row">
               <EmojiPicker
                 triggerLabel="페이지 이모지"
@@ -793,6 +906,7 @@ export function PageEditPage() {
                   } else {
                     setTitle(nextTitle);
                     setTitleDirty(nextTitle !== initialTitle);
+                    autosave.schedule();
                   }
                 }}
                 disabled={!collaborationReady || saving}
@@ -802,12 +916,13 @@ export function PageEditPage() {
             </div>
             </>
           }
-          initialMarkdown={initialBody}
+          initialMarkdown={editorSeed ?? initialBody}
           spaceId={spaceId}
           linkCache={linkCache}
           users={users}
           pageId={pageId}
           onDirty={() => setBodyDirty(true)}
+          onChange={LOCAL_RECOVERY_ENABLED ? autosave.schedule : undefined}
           onUploadStateChange={setImageUploading}
           collaborationExtensions={collaboration.binding?.extensions}
         />
